@@ -33,8 +33,11 @@ import dev.josueamaya.pourline.protocol.TimerStatus
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.recipe.Recipe
 import dev.josueamaya.pourline.scale.ConnectionState
+import dev.josueamaya.pourline.scale.RequestResult
 import dev.josueamaya.pourline.scale.ScaleConnection
 import dev.josueamaya.pourline.scale.cleanDeviceText
+import dev.josueamaya.pourline.scale.request
+import dev.josueamaya.pourline.scale.requestedValue
 import dev.josueamaya.pourline.settings.CoffeeStore
 import dev.josueamaya.pourline.settings.NoCoffeeStore
 import dev.josueamaya.pourline.settings.ReferenceKey
@@ -44,10 +47,13 @@ import dev.josueamaya.pourline.sim.PourProfile
 import dev.josueamaya.pourline.sim.SimulatedScaleConnection
 import dev.josueamaya.pourline.ui.history.formatBrewDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -930,6 +936,105 @@ class ScaleSessionManager(
   fun toggleUnit() = send(
     ScaleCommands.setWeightUnit(if (_ui.value.unit == WeightUnit.GRAMS) WeightUnit.OUNCES else WeightUnit.GRAMS),
   )
+
+  // --- Ajustes de la báscula (SPEC-013). Cada cambio espera la confirmación de la báscula con `request()`. ---
+
+  fun setSound(enabled: Boolean) {
+    val setting = deviceSettings.value.sound as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == enabled || !canChangeDevice()) return
+    change(DeviceControl.SOUND, enabled, ScaleCommands.setSound(enabled))
+  }
+
+  fun setSensitivity(level: Sensitivity) {
+    val setting = deviceSettings.value.sensitivity as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == level || !canChangeDevice()) return
+    change(DeviceControl.SENSITIVITY, level, ScaleCommands.setSensitivity(level.level - 1))
+  }
+
+  fun setPrecision(precision: Precision) {
+    val setting = deviceSettings.value.precision as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == precision || !canChangeDevice()) return
+    change(DeviceControl.PRECISION, precision, ScaleCommands.setPrecision(precision.value))
+  }
+
+  /** Cambia el auto-apagado a [minutes], de 1 a 99. */
+  fun setStandbyMinutes(minutes: Int) {
+    if (minutes !in ScaleCommands.STANDBY_MIN_MINUTES..ScaleCommands.STANDBY_MAX_MINUTES) return
+    val setting = deviceSettings.value.standbyMinutes as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == minutes || !canChangeDevice()) return
+    change(DeviceControl.STANDBY, minutes, ScaleCommands.setStandbyTime(minutes))
+  }
+
+  /** Cambia la unidad con confirmación (a diferencia de [toggleUnit], que la envía y ya). */
+  fun setUnit(unit: WeightUnit) {
+    if (deviceSettings.value.unitChange.pending != null || _ui.value.unit == unit || !canChangeDevice()) return
+    change(DeviceControl.UNIT, unit, ScaleCommands.setWeightUnit(unit))
+  }
+
+  /**
+   * Cambia el nombre de la báscula. No envía nada si el nombre (recortado) está vacío o pasa del límite de bytes
+   * ([ScaleDeviceSettings.nameMaxBytes]). Al confirmarse, la báscula recordada y el destino real toman el nombre nuevo.
+   */
+  fun rename(name: String) {
+    val check = checkScaleName(name, deviceSettings.value.nameMaxBytes)
+    if (check.error != null || deviceSettings.value.renameChange.pending != null || !canChangeDevice()) return
+    val real = _target.value as? ScaleTarget.Real
+    if (check.name == (_ui.value.deviceName ?: real?.name)) return
+    change(DeviceControl.NAME, check.name, ScaleCommands.setDeviceName(check.name)) {
+      if (real != null && _target.value == real) {
+        _target.value = real.copy(name = check.name)
+        rememberRealScale()
+      }
+    }
+  }
+
+  /**
+   * Olvida la báscula: envía `0x1A`, y con cualquier resultado (confirmado, rechazado, sin respuesta o desconectado)
+   * desconecta, borra la báscula recordada y el destino. Con la simulada solo desconecta. Devuelve `null` si no se puede
+   * (sin conexión `Ready` o con una preparación en curso). Corre en el ámbito del gestor: salir de la pantalla no lo corta.
+   */
+  fun forgetScale(): Deferred<Unit>? {
+    if (!canChangeDevice()) return null
+    val real = _target.value as? ScaleTarget.Real
+    val conn = connection.value ?: return null
+    if (real == null) {
+      disconnect()
+      return CompletableDeferred(Unit)
+    }
+    deviceController.setForgetting(true)
+    return scope.async {
+      try {
+        conn.request(ScaleCommands.forgetDevice(), reread = false)
+      } finally {
+        disconnect()
+        memory.forget()
+        _target.value = null
+        deviceController.setForgetting(false)
+      }
+      Unit
+    }
+  }
+
+  /** Se puede cambiar algo de la báscula: conectada, sin preparación en curso y sin estar olvidándola. */
+  private fun canChangeDevice(): Boolean =
+    connection.value?.state?.value == ConnectionState.Ready && !_ui.value.brewInProgress && !deviceSettings.value.forgetting
+
+  /**
+   * Empieza el cambio de [control] a [pending] y espera la confirmación de [frame]. Si se confirma, el valor (la
+   * relectura, o el pedido si confirmó el `Ack`) pasa por [onMessage] antes de cerrar el cambio, y luego corre [onConfirmed].
+   */
+  private fun change(control: DeviceControl, pending: Any, frame: Frame, onConfirmed: () -> Unit = {}) {
+    val conn = connection.value ?: return
+    deviceController.begin(control, pending)
+    scope.launch {
+      val result = conn.request(frame)
+      if (result is RequestResult.Confirmed) {
+        (result.value ?: requestedValue(frame))?.let(::onMessage)
+        onConfirmed()
+      }
+      deviceController.complete(control, result)
+    }
+  }
 
   /** Guarda el peso actual como dosis de café y, con [tare], hace tara para empezar a verter (D18). */
   fun captureDose(tare: Boolean = true) {
