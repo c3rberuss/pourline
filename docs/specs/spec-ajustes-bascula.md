@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado, pendiente de plan |
+| Estado | Aprobado; plan [`plan-ajustes-bascula.md`](plan-ajustes-bascula.md) aprobado el 2026-11-27, pendiente de implementación |
 | Fecha | 2026-11-27 |
 | Rama | `feat/scale-settings` (desde `develop` 39d8c57) |
 | Deriva de | Comparación con la app oficial `com.timemore.blackmirror` v2.6.0 (`ui.device.DeviceDetailsActivity`): mejora 1 de la lista acordada |
@@ -39,8 +39,9 @@
   - La báscula simulada responde a todos estos comandos.
   - Actualizar `docs/PROTOCOL.md` con lo aprendido de la APK.
 - **Alcance (fuera):**
-  - Apagar la báscula (`0x0B`) y restablecer de fábrica (`0x19`): no se ha localizado en la APK
-    el comando exacto que envía la app oficial.
+  - Apagar la báscula (`0x0B`) y restablecer de fábrica (`0x19`). La APK muestra que la app oficial
+    los envía con payload vacío, pero falta verificarlos con hardware y un restablecimiento es
+    irreversible. Se documentan en `PROTOCOL.md` como «Código, sin verificar».
   - Brillo (`0x25`) y preinfusión (`0x09`): solo ESPRO.
   - Actualización de firmware (OTA).
   - Incluir la información de la báscula en la copia de seguridad (SPEC-011).
@@ -93,7 +94,7 @@ Valores que confirma la APK y que se documentan en `PROTOCOL.md`:
 |---|---|---|
 | Sensibilidad | `[0x05, nivel]` con `nivel` 1 = Alta, 2 = Media, 3 = Baja (`setSensitivity(index)` ya suma 1) | 1 = Alta, 2 = Media, 3 (u otro) = Baja |
 | Precisión | `[1]` = Alta, `[10]` = Baja | 1 = Alta, 10 = Baja |
-| Auto-apagado | `[u16 segundos, 0, 0]` | Ver la pregunta abierta 6.1 |
+| Auto-apagado | `[u16 segundos, 0, 0]` | Primer `u16` = segundos; minutos = `segundos / 60` (división entera). Si es menor de 60 s se ignora. El segundo `u16` no se usa (la APK lo llama `normal_standby`) |
 
 `ScaleMessageParser` ya interpreta `Sound`, `SerialNumber`, `StandbyTime`, `Sensitivity`,
 `Precision`, `ForgetDevice` y `Ack`: no hace falta tocarlo, salvo para corregir algo que salga
@@ -104,14 +105,29 @@ al revisar la APK.
 Un helper sobre `ScaleConnection`, basado en el de `docs/API.md` §6:
 
 ```kotlin
-suspend fun ScaleConnection.request(frame: Frame, timeoutMs: Long = 3_000): RequestResult
+suspend fun ScaleConnection.request(
+  frame: Frame,
+  timeoutMs: Long = 3_000,
+  reread: Boolean = frame.op == Op.WRITE,
+): RequestResult
 ```
 
 - Se suscribe a `messages` **antes** de enviar.
-- Una escritura se confirma con un `ScaleMessage.Ack` del mismo `cmd` con `success = true`, seguido
-  de la relectura del valor, que es lo que hace la app oficial.
-- El resultado distingue: confirmado (con el valor releído), rechazado (`Ack` con
-  `success = false`), sin respuesta (pasado el plazo) y desconectado.
+- Con `reread`, tras la escritura se envía la lectura del mismo `cmd`.
+- Una escritura se da por **confirmada** con lo primero que llegue, dentro de un único plazo:
+  - un `ScaleMessage.Ack` del mismo `cmd` con `success = true`;
+  - o la relectura con el valor nuevo.
+- El motivo de aceptar las dos: la app oficial no espera el `Ack` del protocolo. Da el cambio por
+  bueno con la confirmación de la escritura GATT y luego relee. No se sabe si la DOT manda `Ack`,
+  y así el cambio se confirma en los dos casos.
+- El resultado distingue:
+  - confirmado, con el valor releído si llegó;
+  - rechazado: un `Ack` con `success = false`, que decide en el acto, o una relectura con un valor
+    distinto del pedido si al vencer el plazo no llegó ningún `Ack` correcto ni el valor pedido.
+    Una relectura con otro valor no decide sola, porque la báscula puede aplicar el cambio con
+    retraso;
+  - sin respuesta, pasado el plazo;
+  - desconectado.
 
 ### 3.3 Estado de los ajustes
 
@@ -130,6 +146,7 @@ data class ScaleDeviceSettings(
 )
 
 sealed interface DeviceSetting<out T> {
+  data object Reading : DeviceSetting<Nothing>               // esperando la lectura (primeros 3 s tras Ready)
   data object Unsupported : DeviceSetting<Nothing>           // la báscula no respondió a la lectura
   data class Known<T>(val value: T, val pending: T? = null, val error: SettingError? = null) : DeviceSetting<T>
 }
@@ -145,6 +162,8 @@ sealed interface DeviceSetting<out T> {
   - `setUnit(WeightUnit)`
   - `rename(String)`
   - `forgetScale()`
+- El plan puede añadir a `ScaleDeviceSettings` el estado de los cambios que no son un
+  `DeviceSetting`: unidad, renombrado, límite de bytes del nombre y «olvidando».
 - Los nombres exactos los decide el plan; el contrato es el comportamiento de §3.6 y §4.
 
 ### 3.4 Báscula recordada
@@ -211,7 +230,10 @@ conectar una desde Preparar.
 2. Se envía `forgetDevice()`. Haya ACK o no (plazo de 3 s), se desconecta y se borra la báscula
    recordada.
 3. Si el sistema tiene la báscula emparejada (`BluetoothDevice.bondState == BOND_BONDED`), se
-   avisa de que hay que desvincularla en los ajustes de Bluetooth del teléfono.
+   avisa de que hay que desvincularla en los ajustes de Bluetooth del teléfono. El aviso tiene un
+   botón que abre esos ajustes (`Settings.ACTION_BLUETOOTH_SETTINGS`).
+4. Solo se puede olvidar con la báscula conectada. La app oficial también deja hacerlo sin
+   conexión, pero aquí se mantiene esta restricción.
 
 **Textos:** en español e inglés, como el resto de la app.
 
@@ -232,8 +254,16 @@ conectar una desde Preparar.
   cambios.
 - Se pierde la conexión con un cambio pendiente -> el control vuelve al valor anterior y la
   pantalla pasa a la vista sin conexión.
-- `Ack` con `success = false` -> vuelve al valor anterior y muestra «La báscula rechazó el
-  cambio».
+- `Ack` con `success = false` -> vuelve al valor anterior en el acto y muestra «La báscula rechazó
+  el cambio».
+- Una relectura con el valor viejo -> se sigue esperando. Si dentro del plazo llega un `Ack`
+  correcto o el valor pedido, se confirma; si no, al vencer el plazo vuelve al valor anterior y
+  muestra «La báscula rechazó el cambio».
+- La báscula no manda `Ack` pero la relectura trae el valor nuevo -> el cambio se da por
+  confirmado (§3.2).
+- Sonido en la DOT -> la app oficial lo oculta en la DOT y ni siquiera lee `0x07`. Aquí se lee y
+  solo se oculta si la báscula no responde (regla de los 3 s). La prueba con la DOT dirá si
+  responde.
 - Sin respuesta en 3 s -> vuelve al valor anterior y muestra «La báscula no respondió».
 - La báscula informa un auto-apagado que no está en la lista -> se muestra como «N min (actual)».
 - Nombre vacío o que supera el límite de bytes -> el botón de guardar queda deshabilitado y el campo
@@ -254,7 +284,10 @@ conectar una desde Preparar.
       `STANDBY_TIME`.
 
 **`:app` (tests JVM, con una `ScaleConnection` falsa):**
-- [ ] Un cambio confirmado por `Ack` y relectura queda como valor del ajuste.
+- [ ] Un cambio confirmado solo por `Ack`, solo por la relectura o por los dos queda como valor
+      del ajuste.
+- [ ] Una relectura con un valor distinto del pedido y sin `Ack` correcto cuenta como rechazo al
+      vencer el plazo, y un `Ack` correcto que llega después de esa relectura confirma el cambio.
 - [ ] Un `Ack` con error o la falta de respuesta en 3 s devuelven el valor anterior y emiten el
       error correspondiente.
 - [ ] Perder la conexión con un cambio pendiente lo devuelve al valor anterior.
@@ -277,12 +310,18 @@ conectar una desde Preparar.
 
 **General:**
 - [ ] Textos en español e inglés.
-- [ ] `docs/PROTOCOL.md` actualizado: escritura de `0x16`, etiquetas de sensibilidad y precisión,
-      `0x1A` con payload vacío y el nuevo handshake.
+- [ ] `docs/PROTOCOL.md` actualizado:
+  - escritura y lectura de `0x16`;
+  - etiquetas de sensibilidad y precisión;
+  - `0x1A` con payload vacío;
+  - el nuevo handshake;
+  - `0x0B`, `0x19` y `0x1C` como «Código, sin verificar».
+- [ ] `docs/API.md` actualizado con `request()` y los comandos nuevos.
 - [ ] Solo se ejecutan los tests de este spec, no la batería completa.
 
 **Verificación manual con la DOT real (no bloquea el «terminado»):**
-- [ ] Con `adb logcat -s BleScale`, cada cambio se envía (`TX`) y recibe su `Ack`.
+- [ ] Con `adb logcat -s BleScale`, cada cambio se envía (`TX`) y se ve si llega `Ack`, la
+      relectura o las dos (`RX`).
 - [ ] Sonido, sensibilidad, precisión y auto-apagado se reflejan en la báscula.
 - [ ] El nombre nuevo aparece al volver a escanear.
 - [ ] Olvidar deja la báscula lista para emparejarla de nuevo.
@@ -290,21 +329,26 @@ conectar una desde Preparar.
 
 ## 6. Preguntas abiertas
 
-1. **Lectura del auto-apagado:** `0x16` responde `[u16 a]` o `[u16 a, u16 b]`. La escritura manda
-   segundos en `a` y `0` en `b`. Falta saber si al leer `a` también son segundos y qué es `b`. El
-   plan debe revisar cómo lo convierte la APK (`DeviceDetailsActivity.M()` muestra
-   `f10631c` con `R.string.n_min`) antes de implementarlo.
+1. **Lectura del auto-apagado:** resuelta en el plan a partir de la APK. El parser
+   (`BleService$15.onCharacteristicChanged`) lee `timing_standby` y `normal_standby`, y
+   `DeviceDetailsActivity` muestra `timing_standby / 60` minutos. Ver §3.1.
 2. **Precisión:** qué resolución de pantalla corresponde a `1` y a `10` sigue sin conocerse
    (`PROTOCOL.md` §13 #4). La UI usa las mismas etiquetas que la app oficial: Alta y Baja.
-3. **Apagar y restablecer de fábrica:** quedan fuera hasta capturar con la báscula real (HCI snoop
-   de la app oficial) el comando que envía cada uno.
+3. **Apagar y restablecer de fábrica:** la APK los envía como `write(0x0B, [])` y
+   `write(0x19, [])`, y tras restablecer se desconecta a los 1,5 s. Quedan fuera hasta verificarlos
+   con la báscula real.
+4. **`Ack` en la DOT:** no se sabe si la DOT responde con `Ack` a las escrituras. La confirmación
+   de §3.2 funciona en los dos casos; la prueba con hardware lo aclarará.
 
 ## 7. Alternativas descartadas
 
 - **Selector de 1 a 99 min para el auto-apagado**, como la app oficial: se prefirió una lista corta
   y fácil de leer.
-- **Incluir apagar y restablecer de fábrica como experimentales:** sin el comando exacto, se
-  arriesga a enviar algo desconocido a la báscula.
+- **Incluir apagar y restablecer de fábrica como experimentales:** los comandos se conocen por la
+  APK, pero un restablecimiento es irreversible y no se ha probado con hardware.
+- **Confirmar solo con `Ack` del protocolo:** si la DOT no lo manda, todos los cambios acabarían
+  en «La báscula no respondió».
+- **Olvidar sin conexión**, como la app oficial: se mantiene la restricción del spec.
 - **Guardar los ajustes para mostrarlos sin conexión:** podrían no coincidir con los reales si se
   cambian con los botones físicos o con otra app.
 - **Simulador con modo de fallo:** los fallos se cubren en los tests con una conexión falsa.
