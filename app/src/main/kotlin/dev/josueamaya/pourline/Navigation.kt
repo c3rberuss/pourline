@@ -11,6 +11,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -153,11 +154,16 @@ private fun TabsNavigation(deps: AppDependencies) {
   }
   // Tras importar una copia, las pestañas distintas de Preparar vuelven a su raíz: lo que tenían abierto (un café, un editor)
   // apuntaba a datos que ya no son los mismos. La de Preparar es `[Prepare, Settings]` y se queda donde está (D22).
+  // La generación atendida se guarda con las pilas: si la Activity se recrea mientras se importa, al volver se ve que
+  // cambió y no se pierde el aviso. Tras una muerte del proceso puede volver a la raíz una vez de más, sin daño.
+  var handledImport by rememberSaveable { mutableIntStateOf(deps.backup.importGeneration.value) }
   LaunchedEffect(deps.backup) {
-    deps.backup.imported.collect {
+    deps.backup.importGeneration.collect { generation ->
+      if (generation == handledImport) return@collect
       Tab.entries.filter { it != Tab.PREPARE }.forEach { stacks.getValue(it).popToRoot() }
       // Una copia puede traer "Sin báscula": la conexión no debe quedar abierta sin que se sepa, como al cambiar el modo.
       if (!deps.scaleMode.useScale.value && !deps.scaleSession.isArmed) deps.scaleSession.disconnect()
+      handledImport = generation
     }
   }
   // Los mensajes de las importaciones (añadida, aplazada, errores) salen en un host propio, sobre cualquier pantalla (D21).
@@ -404,7 +410,8 @@ private fun tabEntryProvider(
       onBack = ::back,
       // D37: "Preparar" elige la receta sin guardarla y cambia de pestaña; con una sesión activa solo cambia de pestaña.
       onPrepare = { catalogKey ->
-        deps.scaleSession.selectTarget(ReferenceKey.Catalog(catalogKey))
+        // `selectTarget` solo se niega en `Active`: armada o terminada (antes de "Listo") la sesión cambiaría de receta.
+        if (!deps.scaleSession.ui.value.hasSession) deps.scaleSession.selectTarget(ReferenceKey.Catalog(catalogKey))
         selectTab(Tab.PREPARE)
       },
       openUrl = { url -> openSourceUrl(context, url) },

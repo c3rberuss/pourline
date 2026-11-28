@@ -1,7 +1,6 @@
 package dev.josueamaya.pourline.backup
 
 import android.net.Uri
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -24,8 +23,12 @@ interface BackupOperations {
   /** Verdadero mientras dura [apply]. Es global para que una pantalla recreada vea el mismo estado. */
   val applying: StateFlow<Boolean>
 
-  /** Emite al terminar una importación con éxito: la interfaz vuelve las pestañas a su raíz. */
-  val imported: SharedFlow<Unit>
+  /**
+   * Sube cada vez que una importación cambia los datos (al aplicarla, o al terminarla en el arranque): la interfaz vuelve
+   * las pestañas a su raíz cuando difiere del último valor que atendió. Es un estado y no un evento para que una pantalla
+   * recreada mientras se importa no se pierda el aviso. Empieza en 0 en cada proceso.
+   */
+  val importGeneration: StateFlow<Int>
 
   /** Borra el staging de una copia preparada que el usuario no confirmó. */
   fun discard(prepared: PreparedImport)

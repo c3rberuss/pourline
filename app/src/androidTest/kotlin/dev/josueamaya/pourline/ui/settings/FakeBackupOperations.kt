@@ -11,9 +11,7 @@ import dev.josueamaya.pourline.backup.PrepareResult
 import dev.josueamaya.pourline.backup.PreparedImport
 import dev.josueamaya.pourline.settings.SettingsSnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.time.OffsetDateTime
@@ -21,7 +19,7 @@ import java.util.Collections
 
 /**
  * Una [BackupOperations] programable para los tests de pantalla: resultados a elegir, compuertas ([CompletableDeferred])
- * para ver el progreso mientras la operación espera, las llamadas apuntadas y `applying`/`imported` controlables.
+ * para ver el progreso mientras la operación espera, las llamadas apuntadas y `applying`/`importGeneration` controlables.
  */
 class FakeBackupOperations : BackupOperations {
   @Volatile var exportResult: ExportResult = ExportResult.Success(COUNTS)
@@ -41,8 +39,8 @@ class FakeBackupOperations : BackupOperations {
   private val _applying = MutableStateFlow(false)
   override val applying: StateFlow<Boolean> = _applying
 
-  private val _imported = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-  override val imported: SharedFlow<Unit> = _imported
+  private val _importGeneration = MutableStateFlow(0)
+  override val importGeneration: StateFlow<Int> = _importGeneration
 
   /** Para los tests de navegación, que simulan una importación en curso sin pasar por [apply]. */
   fun setApplying(value: Boolean) {
@@ -50,7 +48,7 @@ class FakeBackupOperations : BackupOperations {
   }
 
   fun emitImported() {
-    _imported.tryEmit(Unit)
+    _importGeneration.value++
   }
 
   override suspend fun export(target: Uri, onProgress: (Float) -> Unit): ExportResult {

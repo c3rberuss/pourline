@@ -10,15 +10,18 @@ import java.io.IOException
 
 /**
  * El marcador de una importación en curso (`backup_import/import.json`, SPEC-011 §3.5): lo que hace falta para terminarla
- * si la app muere a mitad. [APPLYING] se escribe antes de la transacción de Room y [DB_DONE] justo después; en
- * [APPLYING], la huella dice si la transacción llegó a confirmarse. [settings] son los ajustes que se van a restaurar,
- * ya con `onboarding_done = true`.
+ * si la app muere a mitad. [APPLYING] se escribe dentro de la transacción de Room, antes de borrar nada, y [DB_DONE]
+ * justo después de confirmarla. En [APPLYING], [previousContentHash] (el hash de la base antes de importar) dice si la
+ * transacción llegó a confirmarse: si la base ya no da ese hash, cambió. [fingerprint] solo se usa con un marcador sin
+ * ese hash, escrito por una versión anterior. [settings] son los ajustes que se van a restaurar, ya con
+ * `onboarding_done = true`.
  */
 @Serializable
 internal data class ImportMarker(
   val state: State,
   val settings: SettingsDto,
   val fingerprint: BackupFingerprint,
+  val previousContentHash: String? = null,
 ) {
   @Serializable
   enum class State { APPLYING, DB_DONE }

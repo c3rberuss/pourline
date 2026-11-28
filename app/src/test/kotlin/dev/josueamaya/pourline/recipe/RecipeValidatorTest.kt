@@ -198,11 +198,18 @@ class RecipeValidatorTest {
 
   @Test
   fun `a source url must be http or https with a host and no spaces`() {
-    listOf("http://a.b", "HTTPS://a.b/c", "https://a.b/c?d=e#f", " https://a.b ").forEach {
+    listOf(
+      "http://a.b", "HTTPS://a.b/c", "https://a.b/c?d=e#f", " https://a.b ",
+      // Hosts que `java.net.URI` no reconoce como nombre de servidor: no ASCII, con guion bajo, IPv6 con puerto.
+      "https://café-ejemplo.com/receta", "https://my_blog.example.com/v60", "http://[::1]:8080/x", "https://ana@my_blog.example.com:8443/v60",
+    ).forEach {
       assertTrue(it, RecipeValidator.isValidSourceUrl(it))
       assertTrue(it, errors(valid().copy(sourceUrl = it)).isEmpty())
     }
-    listOf("ftp://a.b", "https://", "https://a b", "a.b", "https:a.b", "x".repeat(10), "https://a.b/" + "x".repeat(500)).forEach {
+    listOf(
+      "ftp://a.b", "https://", "https://a b", "a.b", "https:a.b", "x".repeat(10), "https://a.b/" + "x".repeat(500),
+      "https:///x", "https://:80/x", "https://ana@/x", "https://[]/x", "ftp://my_blog.example.com",
+    ).forEach {
       assertFalse(it, RecipeValidator.isValidSourceUrl(it))
       assertEquals(it, listOf(RecipeError.SourceUrlInvalid), errors(valid().copy(sourceUrl = it)))
     }

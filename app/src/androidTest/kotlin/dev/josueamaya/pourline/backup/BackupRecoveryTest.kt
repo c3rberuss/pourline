@@ -46,11 +46,22 @@ class BackupRecoveryTest {
   private fun prepare(manager: BackupManager = h.manager()): PreparedImport =
     (runBlocking { manager.prepareImport(h.uri("backup.zip"), {}) } as PrepareResult.Ready).import
 
-  private fun marker(state: ImportMarker.State, prepared: PreparedImport) =
-    ImportMarker.write(h.workDir, ImportMarker(state, prepared.settings.copy(onboardingDone = true).toDto(), prepared.rows.fingerprint()))
+  /**
+   * El marcador que deja `apply`: con el hash de la base tal como está ahora (antes de la transacción). Sin [withHash], el
+   * de una versión anterior, que solo trae la huella.
+   */
+  private suspend fun marker(state: ImportMarker.State, prepared: PreparedImport, withHash: Boolean = true) = ImportMarker.write(
+    h.workDir,
+    ImportMarker(
+      state,
+      prepared.settings.copy(onboardingDone = true).toDto(),
+      prepared.rows.fingerprint(),
+      previousContentHash = if (withHash) h.db.backupDao().readAll().contentHash() else null,
+    ),
+  )
 
   /** Lo que haría `PourlineApp` en el siguiente arranque: un gestor nuevo sobre los mismos archivos. */
-  private fun restart() = runBlocking { h.manager().recoverInterruptedImport() }
+  private fun restart(): BackupManager = h.manager().also { runBlocking { it.recoverInterruptedImport() } }
 
   @Test
   fun withoutMarkerALeftoverStagingIsRemoved() = runBlocking {
@@ -102,6 +113,41 @@ class BackupRecoveryTest {
   }
 
   @Test
+  fun anUncommittedImportOverDataWithTheSameCountsAndIdsIsRolledBack() = runBlocking {
+    // La base es la de la copia con un solo texto cambiado: mismos recuentos, mismos ids y mismas fotos.
+    val prepared = prepare()
+    h.db.openHelper.writableDatabase.execSQL("UPDATE recipes SET name = 'Renombrada' WHERE id = (SELECT MIN(id) FROM recipes)")
+    h.scrambleSettings()
+    assertEquals(prepared.rows.fingerprint(), h.db.backupDao().fingerprintRow().fingerprint(h.db.coffeeDao().photoNames()))
+    marker(ImportMarker.State.APPLYING, prepared)
+    val rows = h.db.backupDao().readAll()
+    val settings = h.settings.snapshot()
+
+    val manager = restart()
+
+    // La huella coincide, pero el contenido es el de antes de importar: no se aplican los ajustes de la copia.
+    assertFalse(h.workDir.exists())
+    assertRowsEqual(rows, h.db.backupDao().readAll())
+    assertTrue(h.db.backupDao().readAll().recipes.any { it.name == "Renombrada" })
+    assertEquals(settings, h.settings.snapshot())
+    assertEquals(0, manager.importGeneration.value)
+  }
+
+  @Test
+  fun aMarkerWithoutHashFromAnOlderVersionStillUsesTheFingerprint() = runBlocking {
+    makeCurrentStateDifferent()
+    val prepared = prepare()
+    marker(ImportMarker.State.APPLYING, prepared, withHash = false)
+    h.db.backupDao().replaceAll(prepared.rows)
+
+    restart()
+
+    assertFalse(h.workDir.exists())
+    assertFilesEqual(photosOfBackup, readFiles(h.photosDir))
+    assertEquals(settingsOfBackup.copy(onboardingDone = true), h.settings.snapshot().copy(grinderCatalogVersion = settingsOfBackup.grinderCatalogVersion))
+  }
+
+  @Test
   fun anApplyingMarkerWhoseDataCommittedIsFinished() = runBlocking {
     makeCurrentStateDifferent()
     val prepared = prepare()
@@ -111,7 +157,7 @@ class BackupRecoveryTest {
     val tour = h.settings.tour.seen.value
     h.catalogJson = TestGrinderCatalog.catalog(3, listOf(TestGrinderCatalog.uno()))
 
-    restart()
+    val manager = restart()
 
     assertFalse(h.workDir.exists())
     // La sincronización del catálogo cambia los molinos de catálogo; el resto de las tablas es el de la copia.
@@ -131,8 +177,10 @@ class BackupRecoveryTest {
     assertEquals(settingsOfBackup.copy(onboardingDone = true, grinderCatalogVersion = 3), h.settings.snapshot())
     assertEquals(tour, h.settings.tour.seen.value)
     assertTrue(h.db.backupDao().readAll().grinders.any { it.catalogKey == TestGrinderCatalog.KEY_UNO })
-    // Recuperar no avisa a la interfaz: aún no hay nada en memoria.
+    // Recuperar no descarta cachés, porque aún no hay nada en memoria, pero sí sube la generación: las pilas de
+    // navegación restauradas podrían apuntar a filas que ya no son las mismas.
     assertEquals(0, h.invalidations)
+    assertEquals(1, manager.importGeneration.value)
   }
 
   @Test

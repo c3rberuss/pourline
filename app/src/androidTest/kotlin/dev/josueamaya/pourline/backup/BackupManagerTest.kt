@@ -43,7 +43,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import java.time.OffsetDateTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -384,7 +383,13 @@ class BackupManagerTest {
   }
 
   @Test
-  fun importsAFormat1BackupWithBuiltInsAsOwnRecipes() = runBlocking {
+  fun importsAFormat1BackupWithBuiltInsAsOwnRecipes() = importsBuiltInsAsOwnRecipes(formatVersion = 1, schemaVersion = 7)
+
+  @Test
+  fun importsACurrentFormatBackupThatStillHasBuiltInsAsOwnRecipes() =
+    importsBuiltInsAsOwnRecipes(formatVersion = FORMAT_VERSION, schemaVersion = HistoryDatabase.VERSION)
+
+  private fun importsBuiltInsAsOwnRecipes(formatVersion: Int, schemaVersion: Int) = runBlocking {
     val builtIn = RecipeEntity(id = 1, name = "V60 clásica", method = BrewMethod.V60, doseG = 15.0, builtInKey = "V60_CLASSIC", localizedNames = true, updatedAtEpochMs = 1_700_000_000_000)
     val own = RecipeEntity(id = 2, name = "Mía", doseG = 18.0, updatedAtEpochMs = 1_700_000_100_000)
     val rows = BackupRows(
@@ -394,16 +399,16 @@ class BackupManagerTest {
     ByteArrayOutputStream().also { out ->
       BackupWriter().write(
         out,
-        ManifestDto(APP_ID, 1, 7, "1.0", 1, "2026-11-19T18:45:12-06:00", CountsDto(0, 0, 0, 2, 0, 0)),
+        ManifestDto(APP_ID, formatVersion, schemaVersion, "1.0", 1, "2026-11-19T18:45:12-06:00", CountsDto(0, 0, 0, 2, 0, 0)),
         rows.toDto(),
         SettingsSnapshot().toDto(),
         emptyList(),
       ) {}
-      File(root, "format1.zip").writeBytes(out.toByteArray())
+      File(root, "format$formatVersion.zip").writeBytes(out.toByteArray())
     }
 
     val manager = manager()
-    assertTrue(manager.apply(ready("format1.zip", manager)) {} is ImportResult.Success)
+    assertTrue(manager.apply(ready("format$formatVersion.zip", manager)) {} is ImportResult.Success)
 
     val recipes = db.backupDao().readAll().recipes.sortedBy { it.id }
     assertEquals(listOf("V60 clásica", "Mía"), recipes.map { it.name })
@@ -481,7 +486,7 @@ class BackupManagerTest {
   }
 
   @Test
-  fun importClearsPendingUndoAndEmitsImportedOnce() = runBlocking {
+  fun importClearsPendingUndoAndRaisesTheGenerationOnce() = runBlocking {
     val seeded = seedEverything(context, db, photosDir, settings)
     exportTo("backup.zip")
     h.brews.delete(seeded.brewIds[0])
@@ -489,22 +494,16 @@ class BackupManagerTest {
     val before = h.invalidations
 
     val manager = manager()
-    val emissions = AtomicInteger()
     val applyingValues = CopyOnWriteArrayList<Boolean>()
-    val jobs = listOf(
-      h.scope.launch(start = CoroutineStart.UNDISPATCHED) { manager.imported.collect { emissions.incrementAndGet() } },
-      h.scope.launch(start = CoroutineStart.UNDISPATCHED) { manager.applying.collect { applyingValues += it } },
-    )
+    val job = h.scope.launch(start = CoroutineStart.UNDISPATCHED) { manager.applying.collect { applyingValues += it } }
     val prepared = ready("backup.zip", manager)
-    assertEquals(0, emissions.get())
+    assertEquals(0, manager.importGeneration.value)
 
     manager.apply(prepared) {}
 
-    val deadline = System.currentTimeMillis() + 5_000
-    while (emissions.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(25)
     Thread.sleep(200)
-    jobs.forEach { it.cancel() }
-    assertEquals(1, emissions.get())
+    job.cancel()
+    assertEquals(1, manager.importGeneration.value)
     assertEquals(before + 1, h.invalidations)
     assertNull(h.brews.pendingUndo.value)
     assertEquals(listOf(false, true, false), applyingValues.toList())
