@@ -34,6 +34,7 @@ import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.recipe.Recipe
 import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.scale.ScaleConnection
+import dev.josueamaya.pourline.scale.cleanDeviceText
 import dev.josueamaya.pourline.settings.CoffeeStore
 import dev.josueamaya.pourline.settings.NoCoffeeStore
 import dev.josueamaya.pourline.settings.ReferenceKey
@@ -149,6 +150,10 @@ class ScaleSessionManager(
   /** La conexión activa; `null` sin destino o tras [disconnect]. */
   private val connection = MutableStateFlow<ScaleConnection?>(null)
 
+  /** Los ajustes de la báscula conectada y sus cambios en curso (SPEC-013). */
+  private val deviceController = ScaleDeviceController(scope)
+  val deviceSettings: StateFlow<ScaleDeviceSettings> = deviceController.settings
+
   private val _target = MutableStateFlow<ScaleTarget?>(null)
 
   /** El destino elegido en el último [connect]; se conserva tras [disconnect] para poder reconectar. */
@@ -223,10 +228,14 @@ class ScaleSessionManager(
           if (!scaleless) stopCountdown()
           prep?.onDisconnected()
           if (session.state.phase is BrewPhase.Armed) armed = false
+          deviceController.onLost()
         } else if (s == ConnectionState.Ready) {
           prep?.takeIf { it.state.interrupted }?.onReconnected()
         }
-        if (s == ConnectionState.Ready) rememberRealScale()
+        if (s == ConnectionState.Ready) {
+          deviceController.onReady(connection.value?.mtuNegotiated ?: true)
+          rememberRealScale()
+        }
         // "Falló": una conexión que no llegó a `Ready`; perder una ya establecida es "desconectada" (D12).
         val failed = when (s) {
           is ConnectionState.Failed -> !wasReady
@@ -277,10 +286,23 @@ class ScaleSessionManager(
     }
   }
 
-  /** Solo una conexión real que llega a `Ready` se recuerda (D28). */
+  /**
+   * Solo una conexión real que llega a `Ready` se recuerda (D28). Se llama también cuando llegan el modelo, el firmware
+   * o el número de serie, que pueden tardar más que el `Ready`. Un campo que aún no ha llegado conserva el guardado de la
+   * misma báscula, y solo se escribe si algo cambia.
+   */
   private fun rememberRealScale() {
     val real = _target.value as? ScaleTarget.Real ?: return
-    memory.remember(RememberedScale(real.address, real.name))
+    val known = memory.lastScale.value?.takeIf { it.address == real.address }
+    val ui = _ui.value
+    val scale = RememberedScale(
+      address = real.address,
+      name = real.name,
+      model = ui.model ?: known?.model,
+      firmware = cleanDeviceText(ui.firmware) ?: known?.firmware,
+      serialNumber = deviceController.settings.value.serialNumber ?: known?.serialNumber,
+    )
+    if (scale != memory.lastScale.value) memory.remember(scale)
   }
 
   private fun onMessage(message: ScaleMessage) {
@@ -302,9 +324,12 @@ class ScaleSessionManager(
     }
     // El agua empezó la preparación antes de que acabara la cuenta regresiva: ya no hace falta.
     if (!scaleless && session.state.phase !is BrewPhase.Armed) stopCountdown()
+    deviceController.onMessage(message)
     publish { it.reduce(message) }
     handle(effects)
     applyPrep(prepEffects(message, now))
+    val isInfo = message is ScaleMessage.Model || message is ScaleMessage.FirmwareVersion || message is ScaleMessage.SerialNumber
+    if (isInfo && _ui.value.connection == ConnectionState.Ready) rememberRealScale()
   }
 
   /** Los pasos previos ven los pesos y las taras mientras no estén en el paso de verter (D42). */
@@ -581,6 +606,7 @@ class ScaleSessionManager(
    */
   fun connect(target: ScaleTarget) {
     closeConnection()
+    deviceController.reset()
     userDisconnected = false
     val created = connections.create(target)
     _target.value = target
