@@ -109,7 +109,22 @@ object RecipeValidator {
       return false
     }
     val scheme = uri.scheme?.lowercase()
-    return (scheme == "http" || scheme == "https") && !uri.host.isNullOrEmpty()
+    return (scheme == "http" || scheme == "https") && !hostOf(uri).isNullOrEmpty()
+  }
+
+  /**
+   * El host de [uri]. `URI.host` es `null` con hosts que no son nombres de servidor estrictos (`my_blog.example.com`,
+   * `café-ejemplo.com`), así que entonces se saca de la autoridad: sin `usuario@` y sin `:puerto`.
+   */
+  private fun hostOf(uri: java.net.URI): String? {
+    uri.host?.let { return it }
+    val authority = uri.rawAuthority ?: return null
+    val hostAndPort = authority.substringAfterLast('@')
+    return if (hostAndPort.startsWith("[")) {
+      hostAndPort.substringBefore(']', missingDelimiterValue = "").removePrefix("[")
+    } else {
+      hostAndPort.substringBefore(':')
+    }
   }
 
   private fun Double.inRange(min: Double, max: Double) = isFinite() && this in min..max

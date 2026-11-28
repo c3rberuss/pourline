@@ -219,6 +219,16 @@ class RecipeDaoTest {
   }
 
   @Test
+  fun duplicateClearsALeftoverBuiltInKey() = runTest {
+    // Una fila que aún conserva la clave de fábrica (p. ej. de una copia editada a mano): duplicarla no choca con el índice único.
+    val id = repository.save(mine().copy(builtInKey = "v60_classic", localizedNames = true))
+    val copy = repository.get(repository.duplicate(id)!!)!!
+    assertNull(copy.builtInKey)
+    assertFalse(copy.localizedNames)
+    assertEquals("v60_classic", repository.get(id)!!.builtInKey)
+  }
+
+  @Test
   fun duplicateKeepsAuthorSourceAndCatalogKey() = runTest {
     val id = repository.save(mine().copy(author = "Ana", sourceUrl = "https://example.com/r", catalogKey = "nemo_v60"))
     val copy = repository.get(repository.duplicate(id)!!)!!

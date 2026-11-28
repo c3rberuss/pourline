@@ -91,10 +91,13 @@ class RecipeRepository(
     dao.save(toEntity(recipe), toStageEntities(recipe))
   }
 
-  /** Copia "<nombre> (copia)", con el mismo autor, fuente y clave de catálogo. `null` si la receta ya no existe. */
+  /**
+   * Copia "<nombre> (copia)", con el mismo autor, fuente y clave de catálogo. `null` si la receta ya no existe. La copia
+   * nunca lleva `builtInKey`: el índice es único y una fila antigua que lo conservara rompería la inserción.
+   */
   suspend fun duplicate(id: Long): Long? {
     val original = get(id) ?: return null
-    return save(original.copy(id = 0, name = texts.copyName(original.name)))
+    return save(original.copy(id = 0, name = texts.copyName(original.name), builtInKey = null, localizedNames = false))
   }
 
   /** Borra la receta y la deja en [pendingUndo]. */
