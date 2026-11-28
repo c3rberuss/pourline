@@ -3,6 +3,7 @@ package dev.josueamaya.pourline.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.session.ScaleMemory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,8 +40,22 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
     prefs.edit {
       putString(KEY_ADDRESS, scale.address)
       putString(KEY_NAME, scale.name)
+      putOrRemove(KEY_MODEL, scale.model?.name)
+      putOrRemove(KEY_FIRMWARE, scale.firmware)
+      putOrRemove(KEY_SERIAL, scale.serialNumber)
     }
     _lastScale.value = scale
+  }
+
+  override fun forget() {
+    prefs.edit {
+      remove(KEY_ADDRESS)
+      remove(KEY_NAME)
+      remove(KEY_MODEL)
+      remove(KEY_FIRMWARE)
+      remove(KEY_SERIAL)
+    }
+    _lastScale.value = null
   }
 
   private val _useScale = MutableStateFlow(readUseScale())
@@ -61,8 +76,18 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
     lastScaleName = prefs.storedString(KEY_NAME),
   )
 
+  /**
+   * El modelo, el firmware y el número de serie no entran en la copia: si la copia trae otra báscula (otra dirección),
+   * los guardados eran de la anterior y se borran; si es la misma, se conservan.
+   */
   override fun restoreFrom(snapshot: SettingsSnapshot) {
+    val sameScale = snapshot.lastScaleAddress == prefs.storedString(KEY_ADDRESS)
     prefs.edit(commit = true) {
+      if (!sameScale) {
+        remove(KEY_MODEL)
+        remove(KEY_FIRMWARE)
+        remove(KEY_SERIAL)
+      }
       putOrRemove(KEY_USE_SCALE, snapshot.useScale)
       putOrRemove(KEY_ADDRESS, snapshot.lastScaleAddress)
       putOrRemove(KEY_NAME, snapshot.lastScaleName)
@@ -78,12 +103,21 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
 
   private fun read(): RememberedScale? {
     val address = prefs.getString(KEY_ADDRESS, null) ?: return null
-    return RememberedScale(address, prefs.getString(KEY_NAME, null) ?: address)
+    return RememberedScale(
+      address = address,
+      name = prefs.getString(KEY_NAME, null) ?: address,
+      model = prefs.storedString(KEY_MODEL)?.let { name -> ScaleModel.entries.firstOrNull { it.name == name } },
+      firmware = prefs.storedString(KEY_FIRMWARE),
+      serialNumber = prefs.storedString(KEY_SERIAL),
+    )
   }
 
   companion object {
     const val KEY_ADDRESS = "last_scale_address"
     const val KEY_NAME = "last_scale_name"
+    const val KEY_MODEL = "last_scale_model"
+    const val KEY_FIRMWARE = "last_scale_firmware"
+    const val KEY_SERIAL = "last_scale_serial"
     const val KEY_USE_SCALE = "use_scale"
   }
 }

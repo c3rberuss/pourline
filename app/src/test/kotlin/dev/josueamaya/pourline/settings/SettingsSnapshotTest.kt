@@ -1,5 +1,7 @@
 package dev.josueamaya.pourline.settings
 
+import dev.josueamaya.pourline.protocol.ScaleModel
+import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.settings.FreeBrewDefaults.Companion.DEFAULT_RATIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -169,6 +171,44 @@ class SettingsSnapshotTest {
     assertFalse(connection.useScale.value)
     assertFalse(connection.scaleModeChosen.value)
     assertNull(connection.lastScale.value)
+  }
+
+  @Test
+  fun `the model, firmware and serial number are not exported`() {
+    connection.remember(RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-SECRETO-42"))
+
+    val snapshot = export()
+
+    assertEquals(SettingsSnapshot(lastScaleAddress = "AA:BB", lastScaleName = "DOT"), snapshot)
+    assertTrue(SettingsSnapshot::class.java.declaredFields.none { it.name.contains("serial", ignoreCase = true) })
+    assertFalse(snapshot.toString().contains("SN-SECRETO-42"))
+  }
+
+  @Test
+  fun `restoring another scale clears its model, firmware and serial number`() {
+    connection.remember(RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42"))
+
+    restore(SettingsSnapshot(lastScaleAddress = "11:22", lastScaleName = "Otra"))
+
+    assertEquals(RememberedScale("11:22", "Otra"), connection.lastScale.value)
+    assertEquals(setOf("last_scale_address", "last_scale_name"), prefs.values.keys)
+
+    // Sin báscula en la copia, tampoco queda nada.
+    connection.remember(RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42"))
+    restore(SettingsSnapshot())
+    assertNull(connection.lastScale.value)
+    assertTrue(prefs.values.isEmpty())
+  }
+
+  @Test
+  fun `restoring the same scale keeps them`() {
+    val remembered = RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42")
+    connection.remember(remembered)
+
+    restore(SettingsSnapshot(lastScaleAddress = "AA:BB", lastScaleName = "DOT"))
+
+    assertEquals(remembered, connection.lastScale.value)
+    assertEquals("SN-42", prefs.values["last_scale_serial"])
   }
 
   @Test

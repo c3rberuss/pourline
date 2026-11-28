@@ -1,8 +1,10 @@
 package dev.josueamaya.pourline.settings
 
+import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.session.RememberedScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,6 +45,56 @@ class ConnectionSettingsTest {
     settings.setUseScale(true)
 
     assertTrue(settings.scaleModeChosen.value)
+    assertTrue(ConnectionSettings(prefs).scaleModeChosen.value)
+  }
+
+  @Test
+  fun `the remembered scale keeps model, firmware and serial number across instances`() {
+    val full = RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42")
+    ConnectionSettings(prefs).remember(full)
+
+    assertEquals(full, ConnectionSettings(prefs).lastScale.value)
+  }
+
+  @Test
+  fun `missing fields are read as null and an unknown model as null`() {
+    prefs.values[ConnectionSettings.KEY_ADDRESS] = "AA:BB"
+    prefs.values[ConnectionSettings.KEY_NAME] = "DOT"
+    assertEquals(RememberedScale("AA:BB", "DOT"), ConnectionSettings(prefs).lastScale.value)
+
+    prefs.values[ConnectionSettings.KEY_MODEL] = "NO_EXISTE"
+    prefs.values[ConnectionSettings.KEY_SERIAL] = "SN-1"
+    val read = ConnectionSettings(prefs).lastScale.value
+    assertNull(read?.model)
+    assertNull(read?.firmware)
+    assertEquals("SN-1", read?.serialNumber)
+  }
+
+  @Test
+  fun `remembering without the new fields removes them`() {
+    val settings = ConnectionSettings(prefs)
+    settings.remember(RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42"))
+
+    settings.remember(RememberedScale("AA:BB", "DOT"))
+
+    assertFalse(prefs.values.containsKey(ConnectionSettings.KEY_MODEL))
+    assertFalse(prefs.values.containsKey(ConnectionSettings.KEY_FIRMWARE))
+    assertFalse(prefs.values.containsKey(ConnectionSettings.KEY_SERIAL))
+    assertEquals(RememberedScale("AA:BB", "DOT"), ConnectionSettings(prefs).lastScale.value)
+  }
+
+  @Test
+  fun `forget removes the whole remembered scale and keeps the scale mode`() {
+    val settings = ConnectionSettings(prefs)
+    settings.remember(RememberedScale("AA:BB", "DOT", ScaleModel.DOT, "1.2.3", "SN-42"))
+    settings.setUseScale(true)
+
+    settings.forget()
+
+    assertNull(settings.lastScale.value)
+    assertNull(ConnectionSettings(prefs).lastScale.value)
+    assertEquals(setOf(ConnectionSettings.KEY_USE_SCALE), prefs.values.keys)
+    assertTrue(settings.useScale.value)
     assertTrue(ConnectionSettings(prefs).scaleModeChosen.value)
   }
 }

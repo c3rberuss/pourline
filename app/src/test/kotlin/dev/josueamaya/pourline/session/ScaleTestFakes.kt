@@ -85,9 +85,18 @@ class FakeScaleMemory(initial: RememberedScale? = null) : ScaleMemory {
   override val lastScale: StateFlow<RememberedScale?> = _lastScale.asStateFlow()
   val remembered = mutableListOf<RememberedScale>()
 
+  /** Cuántas veces se llamó a `forget()`. */
+  var forgets = 0
+    private set
+
   override fun remember(scale: RememberedScale) {
     remembered += scale
     _lastScale.value = scale
+  }
+
+  override fun forget() {
+    forgets++
+    _lastScale.value = null
   }
 }
 
