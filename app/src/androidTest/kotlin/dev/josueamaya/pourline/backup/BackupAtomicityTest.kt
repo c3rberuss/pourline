@@ -62,4 +62,47 @@ class BackupAtomicityTest {
     val again = (manager.prepareImport(h.uri("backup.zip"), {}) as PrepareResult.Ready).import
     assertTrue(manager.apply(again) {} is ImportResult.Success)
   }
+
+  @Test
+  fun aFailureAfterTheCommitStillNotifiesAndTheNextPrepareFinishesIt() = runBlocking {
+    seedEverything(h.context, h.db, h.photosDir, h.settings)
+    h.exportTo("backup.zip")
+    val photosOfBackup = readFiles(h.photosDir)
+    h.wipe()
+    seedSomethingElse(h.db)
+    h.photosDir.mkdirs()
+    File(h.photosDir, "previa.jpg").writeBytes(byteArrayOf(1, 2, 3))
+    h.brews.delete(h.db.backupDao().readAll().brews.first().id)
+    assertTrue(h.brews.pendingUndo.value != null)
+
+    val manager = h.manager()
+    val prepared = (manager.prepareImport(h.uri("backup.zip"), {}) as PrepareResult.Ready).import
+    // Sin permiso de escritura en el directorio que contiene `coffee_photos`, el cambio de fotos (un renombrado) falla
+    // después de confirmar la transacción.
+    val result = try {
+      assertTrue(h.root.setWritable(false))
+      manager.apply(prepared) {}
+    } finally {
+      h.root.setWritable(true)
+    }
+
+    // Los datos ya cambiaron: no es un fallo, y lo que hay en memoria se descarta igual.
+    assertTrue(result.toString(), result is ImportResult.Success)
+    assertEquals(1, h.invalidations)
+    assertEquals(null, h.brews.pendingUndo.value)
+    assertEquals(1, manager.importGeneration.value)
+    assertEquals(ImportMarker.State.DB_DONE, ImportMarker.read(h.workDir)?.state)
+    assertTrue(File(h.workDir, "staging").isDirectory)
+    assertEquals(setOf("previa.jpg"), readFiles(h.photosDir).keys)
+
+    // Preparar otra copia sin reiniciar termina antes la pendiente, en lugar de borrar su staging.
+    val next = manager.prepareImport(h.uri("backup.zip"), {})
+
+    assertTrue(next.toString(), next is PrepareResult.Ready)
+    assertFilesEqual(photosOfBackup, readFiles(h.photosDir))
+    assertFalse(File(h.workDir, ImportMarker.FILE_NAME).exists())
+    assertTrue(File(h.workDir, "staging").isDirectory)
+    // Ya se avisó al aplicarla.
+    assertEquals(1, manager.importGeneration.value)
+  }
 }

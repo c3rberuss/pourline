@@ -1,6 +1,10 @@
 package dev.josueamaya.pourline.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -89,6 +93,35 @@ class BackupNavigationTest {
     assertTrue(!exists("brew_detail_coffee"))
     tab(Tab.PREPARE).performClick()
     waitFor("settings_backup_export")
+  }
+
+  @Test
+  fun anImportThatFinishesWhileTheScreenIsGoneStillResetsTheTabs() {
+    val coffeeId = runBlocking { env.coffees.save(CoffeeDraft(name = "Etiopía Guji")) }
+    var visible by mutableStateOf(true)
+    // Quitar y volver a poner la app con su estado guardado es lo que pasa al recrear la Activity.
+    rule.setContent {
+      val holder = rememberSaveableStateHolder()
+      if (visible) holder.SaveableStateProvider("app") { TestApp(env) }
+    }
+    tab(Tab.COFFEES).performClick()
+    waitFor("coffee_row")
+    rule.onNodeWithTag("coffee_row").performClick()
+    waitFor("coffee_detail_edit")
+    tab(Tab.PREPARE).performClick()
+    waitFor("prepare_start")
+
+    visible = false
+    rule.waitForIdle()
+    // La importación termina sin nadie que escuche.
+    fake.emitImported()
+    visible = true
+    rule.waitForIdle()
+
+    waitFor("prepare_start")
+    tab(Tab.COFFEES).performClick()
+    waitFor("coffees_add")
+    assertTrue("el café $coffeeId seguía abierto", !exists("coffee_detail_edit"))
   }
 
   @Test

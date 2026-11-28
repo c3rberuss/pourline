@@ -13,12 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,12 +56,13 @@ class BackupManager internal constructor(
 
   private val staging get() = File(workDir, STAGING_DIR)
   private val oldPhotos get() = File(workDir, OLD_PHOTOS_DIR)
+  private val markerFile get() = File(workDir, ImportMarker.FILE_NAME)
 
   private val _applying = MutableStateFlow(false)
   override val applying: StateFlow<Boolean> = _applying.asStateFlow()
 
-  private val _imported = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-  override val imported: SharedFlow<Unit> = _imported.asSharedFlow()
+  private val _importGeneration = MutableStateFlow(0)
+  override val importGeneration: StateFlow<Int> = _importGeneration.asStateFlow()
 
   override suspend fun export(target: Uri, onProgress: (Float) -> Unit): ExportResult = mutex.withLock {
     withContext(io) {
@@ -142,6 +141,12 @@ class BackupManager internal constructor(
 
   override suspend fun prepareImport(source: Uri, onProgress: (Float) -> Unit): PrepareResult = mutex.withLock {
     withContext(io) {
+      // Una importación que cambió los datos y no terminó (falló al cambiar las fotos) aún necesita su staging: se termina
+      // antes de preparar otra. Si sigue sin poder terminarse, no se toca nada y el siguiente arranque lo reintenta.
+      if (markerFile.exists()) {
+        withContext(NonCancellable) { recoverLocked(notify = false) }
+        if (markerFile.exists()) return@withContext PrepareResult.Invalid(BackupError.IO)
+      }
       current?.state?.compareAndSet(PreparedImport.State.OPEN, PreparedImport.State.DISCARDED)
       current = null
       staging.deleteRecursively()
@@ -168,7 +173,8 @@ class BackupManager internal constructor(
       }
     }
     // Una copia con formato 1 trae las recetas de fábrica como filas de fábrica: aquí pasan a recetas propias (SPEC-012).
-    val rows = archive.data.toRows().let { if (archive.manifest.formatVersion == 1) it.withLegacyBuiltInsConverted() else it }
+    // Con cualquier formato: una copia posterior editada a mano tampoco debe dejar una `builtInKey` en la base.
+    val rows = archive.data.toRows().withLegacyBuiltInsConverted()
     validate(rows)?.let { throw BackupFailure(it) }
     val createdAt = try {
       OffsetDateTime.parse(archive.manifest.createdAt)
@@ -184,8 +190,10 @@ class BackupManager internal constructor(
   }
 
   /**
-   * El orden de SPEC-011 §3.5, con el marcador de D17: 1) marcador `APPLYING`; 2) la transacción de Room; 3) marcador
-   * `DB_DONE`; 4) [finishImport]. Hasta el paso 2 inclusive un fallo es `Failed` y nada cambia; después, nunca.
+   * El orden de SPEC-011 §3.5, con el marcador de D17: 1) la transacción de Room, que escribe el marcador `APPLYING` con
+   * el hash de la base anterior antes de borrar nada; 2) marcador `DB_DONE`; 3) [finishImport]. Hasta el paso 1
+   * inclusive un fallo es `Failed` y nada cambia; después, nunca, y siempre se descarta lo que hay en memoria y se sube
+   * [importGeneration], aunque [finishImport] falle: los datos ya son otros.
    */
   override suspend fun apply(prepared: PreparedImport, onProgress: (Float) -> Unit): ImportResult = mutex.withLock {
     withContext(io + NonCancellable) {
@@ -204,8 +212,9 @@ class BackupManager internal constructor(
         )
         try {
           check(prepared.staging.isDirectory) { "La copia preparada ya no está" }
-          ImportMarker.write(workDir, marker)
-          db.backupDao().replaceAll(prepared.rows)
+          db.backupDao().replaceAll(prepared.rows) { previous ->
+            ImportMarker.write(workDir, marker.copy(previousContentHash = previous.contentHash()))
+          }
         } catch (e: Throwable) {
           Log.e(TAG, "Import failed before the data changed", e)
           abandon(prepared)
@@ -216,9 +225,11 @@ class BackupManager internal constructor(
         val done = marker.copy(state = ImportMarker.State.DB_DONE)
         try {
           ImportMarker.write(workDir, done)
-          finishImport(done, notify = true) { progress.update(it) }
+          finishImport(done) { progress.update(it) }
         } catch (e: Throwable) {
           Log.e(TAG, "Import finished after the data changed; the next start completes the rest", e)
+        } finally {
+          notifyImported()
         }
         ImportResult.Success(prepared.summary.counts, prepared.missingPhotos)
       } finally {
@@ -235,12 +246,10 @@ class BackupManager internal constructor(
   }
 
   /**
-   * Los pasos 2 a 4 de §3.5, repetibles desde cualquier estado intermedio: cambia las fotos, restaura los ajustes a través
-   * de sus clases, sincroniza el catálogo de molinos y borra el marcador y el directorio de trabajo. Con [notify], además
-   * descarta lo que Room no invalida (deshacer pendientes, "Moler con", caché de imágenes) y emite [imported]; la
-   * recuperación al arrancar no lo necesita, porque aún no hay nada en memoria.
+   * Lo que sigue a la transacción en §3.5, repetible desde cualquier estado intermedio: cambia las fotos, restaura los
+   * ajustes a través de sus clases, sincroniza el catálogo de molinos y borra el marcador y el directorio de trabajo.
    */
-  private suspend fun finishImport(marker: ImportMarker, notify: Boolean, onProgress: (Float) -> Unit = {}) {
+  private suspend fun finishImport(marker: ImportMarker, onProgress: (Float) -> Unit = {}) {
     swapPhotos(photosDir, staging, oldPhotos)
     onProgress(0.8f)
     val snapshot = marker.settings.toSnapshot()
@@ -248,44 +257,77 @@ class BackupManager internal constructor(
     onProgress(0.85f)
     Log.i(TAG, "Catalog sync after import: ${seeder.sync()}")
     onProgress(1f)
-    if (notify) invalidateCaches()
     ImportMarker.delete(workDir)
     workDir.deleteRecursively()
     current = null
-    if (notify) _imported.tryEmit(Unit)
   }
 
   /**
-   * Se llama al arrancar, antes del barrido de fotos huérfanas y de la sincronización del catálogo (SPEC-011 §3.5). La
-   * base ya importada es la fuente de verdad: con el marcador en `DB_DONE`, o en `APPLYING` con la huella de la base
-   * igual a la de la copia, se terminan los pasos pendientes; con otra huella, la transacción no llegó a confirmarse y se
-   * borra todo. Sin marcador, se borra el directorio de trabajo huérfano.
+   * Tras cambiar los datos en este proceso: descarta lo que Room no invalida (deshacer pendientes, "Moler con", caché de
+   * imágenes) y sube [importGeneration] para que la interfaz vuelva las pestañas a su raíz.
+   */
+  private fun notifyImported() {
+    current = null
+    try {
+      invalidateCaches()
+    } catch (e: Exception) {
+      Log.e(TAG, "Could not invalidate the caches after an import", e)
+    }
+    _importGeneration.update { it + 1 }
+  }
+
+  /**
+   * Se llama al arrancar, antes del barrido de fotos huérfanas y de la sincronización del catálogo (SPEC-011 §3.5). Ver
+   * [recoverLocked].
    */
   suspend fun recoverInterruptedImport() {
     mutex.withLock {
-      withContext(io + NonCancellable) {
-        if (!workDir.exists()) return@withContext
-        try {
-          val marker = ImportMarker.read(workDir)
-          val committed = when (marker?.state) {
-            null -> null
-            ImportMarker.State.DB_DONE -> marker
-            ImportMarker.State.APPLYING -> marker.takeIf { currentFingerprint() == it.fingerprint }
-          }
-          if (committed != null) {
-            Log.w(TAG, "Finishing an interrupted import (${committed.state})")
-            finishImport(committed.copy(state = ImportMarker.State.DB_DONE), notify = false)
-          } else {
-            // La transacción no se confirmó, o no hay marcador: lo que haya es un staging sin dueño. Si una sustitución de
-            // fotos quedó a medias, no se pierden las fotos de siempre.
-            if (!photosDir.exists() && oldPhotos.exists()) oldPhotos.renameTo(photosDir)
-            workDir.deleteRecursively()
-          }
-        } catch (e: Exception) {
-          Log.e(TAG, "Could not recover an interrupted import; it will be retried at the next start", e)
-        }
-      }
+      withContext(io + NonCancellable) { recoverLocked(notify = true) }
     }
+  }
+
+  /**
+   * La base ya importada es la fuente de verdad: con el marcador en `DB_DONE`, o en `APPLYING` con la base cambiada desde
+   * que se escribió, se terminan los pasos pendientes; si no, la transacción no llegó a confirmarse y se borra todo. Sin
+   * marcador, se borra el directorio de trabajo huérfano. Con [notify] (al arrancar) se sube [importGeneration] si los
+   * datos son los importados: las pilas de navegación restauradas pueden apuntar a filas que ya no son las mismas. Hay
+   * que llamarla con el [mutex] tomado.
+   */
+  private suspend fun recoverLocked(notify: Boolean) {
+    if (!workDir.exists()) return
+    try {
+      val marker = ImportMarker.read(workDir)
+      val committed = when (marker?.state) {
+        null -> null
+        ImportMarker.State.DB_DONE -> marker
+        ImportMarker.State.APPLYING -> marker.takeIf { isCommitted(it) }
+      }
+      if (committed != null) {
+        Log.w(TAG, "Finishing an interrupted import (${committed.state})")
+        try {
+          finishImport(committed.copy(state = ImportMarker.State.DB_DONE))
+        } finally {
+          if (notify) _importGeneration.update { it + 1 }
+        }
+      } else {
+        // La transacción no se confirmó, o no hay marcador: lo que haya es un staging sin dueño. Si una sustitución de
+        // fotos quedó a medias, no se pierden las fotos de siempre.
+        if (!photosDir.exists() && oldPhotos.exists()) oldPhotos.renameTo(photosDir)
+        workDir.deleteRecursively()
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "Could not recover an interrupted import; it will be retried at the next start", e)
+    }
+  }
+
+  /**
+   * Si la transacción de un marcador `APPLYING` llegó a confirmarse: la base ya no da el hash de antes de importar. Una
+   * copia idéntica a la base cuenta como no confirmada, lo que no pierde nada. Un marcador sin hash (de una versión
+   * anterior) se resuelve con la huella de recuentos e ids.
+   */
+  private suspend fun isCommitted(marker: ImportMarker): Boolean {
+    val previous = marker.previousContentHash ?: return currentFingerprint() == marker.fingerprint
+    return db.backupDao().readAll().contentHash() != previous
   }
 
   private suspend fun currentFingerprint(): BackupFingerprint =

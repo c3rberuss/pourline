@@ -2,6 +2,7 @@ package dev.josueamaya.pourline.backup
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,5 +59,29 @@ class ImportMarkerTest {
     File(dir, ImportMarker.FILE_NAME).writeText("")
     assertNull(ImportMarker.read(dir))
     assertTrue(File(dir, ImportMarker.FILE_NAME).exists())
+  }
+
+  @Test
+  fun `the previous content hash round trips and a marker without it still reads`() {
+    val dir = File(folder.root, "backup_import")
+    val withHash = marker().copy(previousContentHash = fullRows().contentHash())
+    ImportMarker.write(dir, withHash)
+    assertEquals(withHash, ImportMarker.read(dir))
+    // Un marcador escrito por una versión anterior no trae el campo.
+    ImportMarker.write(dir, marker())
+    val json = File(dir, ImportMarker.FILE_NAME).readText()
+    assertFalse(json, json.contains("previousContentHash"))
+    assertNull(ImportMarker.read(dir)!!.previousContentHash)
+  }
+
+  @Test
+  fun `the content hash is stable and changes with any content change`() {
+    val rows = fullRows()
+    assertEquals(rows.contentHash(), fullRows().contentHash())
+    assertEquals(64, rows.contentHash().length)
+    // Mismos recuentos, ids y fotos (la huella no cambia), pero otro texto: otro hash.
+    val renamed = rows.copy(recipes = rows.recipes.mapIndexed { i, recipe -> if (i == 0) recipe.copy(name = recipe.name + "!") else recipe })
+    assertEquals(rows.fingerprint(), renamed.fingerprint())
+    assertNotEquals(rows.contentHash(), renamed.contentHash())
   }
 }

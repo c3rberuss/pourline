@@ -15,6 +15,10 @@ import dev.josueamaya.pourline.history.BrewEntity
 import dev.josueamaya.pourline.history.BrewTargetEntity
 import dev.josueamaya.pourline.recipe.RecipeEntity
 import dev.josueamaya.pourline.recipe.RecipeStageEntity
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.encodeToStream
+import java.io.OutputStream
+import java.security.MessageDigest
 
 /** Los recuentos de las 11 tablas y los mayores ids de las cinco autoincrementales, para la huella de una importación. */
 data class FingerprintRow(
@@ -161,9 +165,13 @@ abstract class BackupDao {
   /**
    * Deja exactamente [rows] en las 11 tablas, con sus ids, en una sola transacción: si algo falla se revierte todo. Borra
    * de hijas a padres e inserta de padres a hijas. No usa `clearAllTables()`, que abre su propia transacción.
+   *
+   * [beforeReplace] recibe las filas de antes, leídas dentro de la misma transacción, antes de borrar nada; si lanza, no
+   * cambia nada. La importación lo usa para guardar la huella del contenido anterior en su marcador.
    */
   @Transaction
-  open suspend fun replaceAll(rows: BackupRows) {
+  open suspend fun replaceAll(rows: BackupRows, beforeReplace: suspend (previous: BackupRows) -> Unit = {}) {
+    beforeReplace(readAll())
     deleteBrewTargets()
     deleteBrewCurves()
     deleteBrews()
@@ -229,3 +237,21 @@ internal fun FingerprintRow.fingerprint(photoNames: List<String>): BackupFingerp
   maxIds = listOf(maxBrewId, maxRecipeId, maxCoffeeId, maxGrinderId, maxCalibrationId),
   photoNames = photoNames.distinct().sorted(),
 )
+
+/**
+ * El SHA-256 (hex) del contenido de estas filas tal como se escribirían en `data.json`. Con las filas de
+ * [BackupDao.readAll], que siempre salen en el mismo orden, dos lecturas de la misma base dan el mismo hash y cualquier
+ * cambio de contenido (un texto, un número) da otro, aunque no cambien los recuentos ni los ids.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+internal fun BackupRows.contentHash(): String {
+  val digest = MessageDigest.getInstance("SHA-256")
+  // `OutputStream.nullOutputStream()` es de API 33: el flujo solo alimenta el resumen.
+  val out = object : OutputStream() {
+    override fun write(b: Int) = digest.update(b.toByte())
+
+    override fun write(b: ByteArray, off: Int, len: Int) = digest.update(b, off, len)
+  }
+  out.buffered().use { BackupJson.encodeToStream(DataDto.serializer(), toDto(), it) }
+  return digest.digest().joinToString("") { "%02x".format(it) }
+}
