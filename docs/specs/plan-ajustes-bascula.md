@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Spec | [`spec-ajustes-bascula.md`](spec-ajustes-bascula.md) (SPEC-013), "Aprobado, pendiente de plan" (2026-11-27) |
-| Estado | **Aprobado (2026-11-27), pendiente de implementación.** P1 a P7 resueltas por el usuario (§6) |
+| Estado | **Implementado en `feat/scale-settings` (2026-11-27), sin fusionar.** F0 a F9 hechas y F10 parcial: faltan los tests instrumentales y el E2E por adb (no había emulador libre), la prueba con la DOT real y /code-review. P1 a P7 resueltas por el usuario (§6) |
 | Fecha | 2026-11-27 |
 | Rama | `feat/scale-settings`, desde `develop` (`39d8c57`) |
 | Módulos | `:protocol` (`ScaleCommands`); `:app` (`scale`, `session`, `settings`, `sim`, `ble`, `ui/settings`, navegación); `docs/PROTOCOL.md` y `docs/API.md` |
@@ -198,17 +198,17 @@ puede ir en cualquier momento después de F3.
 
 | Fase | Contenido | Tamaño | Estado |
 |---|---|---|---|
-| F0 | Línea base: dispositivos, tests de las clases que se tocan y lint | S | Pendiente |
-| F1 | Protocolo: `setStandbyTime`, `forgetDevice` y el handshake | S | Pendiente |
-| F2 | Báscula recordada: modelo, firmware, número de serie, olvidar y copia de seguridad | S | Pendiente |
-| F3 | Petición con confirmación (`Ack` o relectura), MTU y logs de `RX` | M | Pendiente |
-| F4 | Báscula simulada: lecturas y escrituras de los ajustes | S | Pendiente |
-| F5 | Estado de los ajustes en el gestor: lecturas, `Unsupported`, notificaciones e información recordada | M | Pendiente |
-| F6 | Operaciones: cambios, renombrar, olvidar y preparación en curso | M | Pendiente |
-| F7 | Navegación, fila en Ajustes, ViewModel, estado puro y vínculo Bluetooth | M | Pendiente |
-| F8 | Pantalla "Mi báscula", diálogos, textos y test instrumentado | L | Pendiente |
-| F9 | Documentación: `PROTOCOL.md` y `API.md` | S | Pendiente |
-| F10 | Verificación: tests del spec, lint, E2E por adb y guía de la prueba con la DOT | M | Pendiente |
+| F0 | Línea base: dispositivos, tests de las clases que se tocan y lint | S | Hecha |
+| F1 | Protocolo: `setStandbyTime`, `forgetDevice` y el handshake | S | Hecha |
+| F2 | Báscula recordada: modelo, firmware, número de serie, olvidar y copia de seguridad | S | Hecha |
+| F3 | Petición con confirmación (`Ack` o relectura), MTU y logs de `RX` | M | Hecha |
+| F4 | Báscula simulada: lecturas y escrituras de los ajustes | S | Hecha |
+| F5 | Estado de los ajustes en el gestor: lecturas, `Unsupported`, notificaciones e información recordada | M | Hecha |
+| F6 | Operaciones: cambios, renombrar, olvidar y preparación en curso | M | Hecha |
+| F7 | Navegación, fila en Ajustes, ViewModel, estado puro y vínculo Bluetooth | M | Hecha |
+| F8 | Pantalla "Mi báscula", diálogos, textos y test instrumentado | L | Hecha; test instrumental compilado, sin ejecutar |
+| F9 | Documentación: `PROTOCOL.md` y `API.md` | S | Hecha |
+| F10 | Verificación: tests del spec, lint, E2E por adb y guía de la prueba con la DOT | M | Parcial: JVM y lint en verde; instrumentales y E2E sin ejecutar |
 
 Cada fase deja `:protocol` y `:app` compilando y sus tests en verde. Se compila y se prueba solo el módulo afectado
 (`:protocol:test`, `:app:compileDebugKotlin`, `:app:testDebugUnitTest --tests …`), nunca con `./gradlew build` ni con

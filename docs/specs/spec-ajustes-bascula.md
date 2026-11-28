@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado; plan [`plan-ajustes-bascula.md`](plan-ajustes-bascula.md) aprobado el 2026-11-27, pendiente de implementación |
+| Estado | Implementado en `feat/scale-settings` (2026-11-27), sin fusionar. Pendiente: tests instrumentales y E2E por adb (no había emulador libre), prueba con la DOT real y /code-review. Plan [`plan-ajustes-bascula.md`](plan-ajustes-bascula.md) |
 | Fecha | 2026-11-27 |
 | Rama | `feat/scale-settings` (desde `develop` 39d8c57) |
 | Deriva de | Comparación con la app oficial `com.timemore.blackmirror` v2.6.0 (`ui.device.DeviceDetailsActivity`): mejora 1 de la lista acordada |
