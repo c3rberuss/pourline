@@ -404,7 +404,8 @@ private fun tabEntryProvider(
       onBack = ::back,
       // D37: "Preparar" elige la receta sin guardarla y cambia de pestaña; con una sesión activa solo cambia de pestaña.
       onPrepare = { catalogKey ->
-        deps.scaleSession.selectTarget(ReferenceKey.Catalog(catalogKey))
+        // `selectTarget` solo se niega en `Active`: armada o terminada (antes de "Listo") la sesión cambiaría de receta.
+        if (!deps.scaleSession.ui.value.hasSession) deps.scaleSession.selectTarget(ReferenceKey.Catalog(catalogKey))
         selectTab(Tab.PREPARE)
       },
       openUrl = { url -> openSourceUrl(context, url) },

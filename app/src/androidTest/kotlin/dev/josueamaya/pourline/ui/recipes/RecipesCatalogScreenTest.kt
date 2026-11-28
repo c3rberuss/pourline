@@ -30,6 +30,8 @@ import dev.josueamaya.pourline.recipe.catalog.grinderCatalogByKey
 import dev.josueamaya.pourline.recipe.catalog.toListItem
 import dev.josueamaya.pourline.recipe.ResourcesRecipeTexts
 import dev.josueamaya.pourline.recipe.v60Classic
+import dev.josueamaya.pourline.session.BrewPlan
+import dev.josueamaya.pourline.settings.ReferenceKey
 import dev.josueamaya.pourline.ui.TestApp
 import dev.josueamaya.pourline.ui.TestAppDependencies
 import dev.josueamaya.pourline.ui.session.formatClock
@@ -351,5 +353,43 @@ class RecipesCatalogScreenTest {
     waitFor("catalog_list")
     rule.onNodeWithTag("catalog_roast_medium", useUnmergedTree = true).assertIsSelected()
     assertFalse(exists("catalog_row_${TestRecipeCatalog.KEY_AEROPRESS}"))
+  }
+
+  private fun prepareFromCatalog(key: String) {
+    openCatalog()
+    rule.onNodeWithTag("catalog_list").performScrollToNode(row(key))
+    rule.onNodeWithTag("catalog_row_$key").performClick()
+    waitFor("catalog_detail_prepare")
+    rule.onNodeWithTag("catalog_detail_prepare").performClick()
+    waitGone("catalog_detail_prepare")
+  }
+
+  private fun activeReference(deps: TestAppDependencies): ReferenceKey? = deps.scaleSession.ui.value.target?.key
+
+  @Test
+  fun prepareWithoutASessionChoosesTheCatalogRecipe() {
+    val deps = show()
+    prepareFromCatalog(TestRecipeCatalog.KEY_AEROPRESS)
+    rule.waitUntil(5_000) { activeReference(deps) == ReferenceKey.Catalog(TestRecipeCatalog.KEY_AEROPRESS) }
+  }
+
+  @Test
+  fun prepareWithAnOpenSessionKeepsItsRecipe() {
+    val deps = show()
+    rule.runOnUiThread { deps.scaleSession.selectTarget(ReferenceKey.Catalog(TestRecipeCatalog.KEY_V60)) }
+    rule.waitUntil(5_000) { activeReference(deps) == ReferenceKey.Catalog(TestRecipeCatalog.KEY_V60) }
+    rule.runOnUiThread { deps.scaleSession.startScalelessSession(BrewPlan(doseG = 15.0, ratio = 16.0)) }
+    rule.waitUntil(5_000) { deps.scaleSession.ui.value.hasSession }
+    rule.onNodeWithTag("tab_recipes").performClick()
+    waitFor("recipes_segment_catalog")
+
+    prepareFromCatalog(TestRecipeCatalog.KEY_AEROPRESS)
+
+    // D37: con la sesión abierta solo se cambia de pestaña; la receta de la sesión no cambia.
+    rule.waitForIdle()
+    Thread.sleep(300)
+    rule.waitForIdle()
+    assertEquals(ReferenceKey.Catalog(TestRecipeCatalog.KEY_V60), activeReference(deps))
+    assertTrue(deps.scaleSession.ui.value.hasSession)
   }
 }
