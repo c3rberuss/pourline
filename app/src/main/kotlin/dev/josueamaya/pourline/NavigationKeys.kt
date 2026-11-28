@@ -12,6 +12,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Settings : NavKey
 
+/** Ajustes → Mi báscula: la información y los ajustes de la báscula conectada (SPEC-013). */
+@Serializable data object ScaleDevice : NavKey
+
 @Serializable data object History : NavKey
 
 @Serializable data class BrewDetail(val id: Long) : NavKey

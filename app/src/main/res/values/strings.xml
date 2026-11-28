@@ -318,6 +318,9 @@
     <string name="settings_scale_without">Sin báscula</string>
     <string name="settings_scale_with">Con báscula</string>
     <string name="settings_scale_without_hint">Preparas con el reloj: Preparar no muestra la báscula ni se conecta a ella.</string>
+    <string name="settings_scale_device">Mi báscula</string>
+    <string name="settings_scale_device_hint">Nombre, ajustes e información de la báscula</string>
+    <string name="scale_device_title">Mi báscula</string>
     <string name="settings_scale_with_hint">Conecta tu báscula en Preparar y la sesión sigue el peso en tiempo real.</string>
     <string name="settings_stage_vibration">Vibrar al empezar cada paso</string>
     <string name="settings_stage_sound">Sonido al empezar cada paso</string>

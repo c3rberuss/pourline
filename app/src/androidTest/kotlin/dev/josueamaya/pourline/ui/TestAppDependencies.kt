@@ -95,7 +95,12 @@ class FakeBluetoothEnvironment(permissions: Boolean = true, bluetoothOn: Boolean
   @Volatile var permissions = permissions
   val on = MutableStateFlow(bluetoothOn)
 
+  /** Si el teléfono tiene la báscula emparejada: el aviso de desvincular tras olvidarla. */
+  @Volatile var bonded = false
+
   override fun permissionsGranted() = permissions
+
+  override fun isBonded(address: String) = bonded
 
   override val enabled: StateFlow<Boolean> get() = on
 }

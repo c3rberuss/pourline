@@ -89,6 +89,8 @@ import dev.josueamaya.pourline.ui.recipes.importNoticeText
 import dev.josueamaya.pourline.ui.scale.TargetPickerViewModel
 import dev.josueamaya.pourline.ui.session.SessionScreen
 import dev.josueamaya.pourline.ui.settings.BackupViewModel
+import dev.josueamaya.pourline.ui.settings.ScaleDeviceScreen
+import dev.josueamaya.pourline.ui.settings.ScaleDeviceViewModel
 import dev.josueamaya.pourline.ui.settings.SettingsScreen
 import dev.josueamaya.pourline.ui.tools.FourSixScreen
 import dev.josueamaya.pourline.ui.tools.FourSixViewModel
@@ -321,6 +323,7 @@ private fun tabEntryProvider(
       // Sin báscula no se ve la tarjeta: la conexión se cierra para que no quede abierta sin que se sepa.
       onScaleOff = { if (!deps.scaleSession.isArmed) deps.scaleSession.disconnect() },
       onOpenGrinders = { stack.add(Grinders) },
+      onOpenScaleDevice = { stack.add(ScaleDevice) },
       // Ajustes solo se abre desde Preparar: su pila es la de Preparar y su raíz, donde sale el recorrido general.
       onReplayTour = {
         deps.tourSettings.reset()
@@ -337,6 +340,14 @@ private fun tabEntryProvider(
           isSessionBusy = { deps.scaleSession.ui.value.blocksDataImport },
         )
       },
+    )
+  }
+  tabEntry<ScaleDevice>(tab, stack, activeTab) {
+    ScaleDeviceScreen(
+      viewModel { ScaleDeviceViewModel(deps.scaleSession, deps.scaleMemory, deps.bluetooth) },
+      onBack = ::back,
+      // Ajustes solo se abre desde Preparar, así que la raíz de esta pila es Preparar.
+      onOpenPrepare = { stack.popToRoot() },
     )
   }
   tabEntry<Grinders>(tab, stack, activeTab) {

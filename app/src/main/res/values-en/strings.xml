@@ -319,6 +319,9 @@
     <string name="settings_scale_without">Without scale</string>
     <string name="settings_scale_with">With scale</string>
     <string name="settings_scale_without_hint">You brew with the timer: Prepare hides the scale and does not connect to it.</string>
+    <string name="settings_scale_device">My scale</string>
+    <string name="settings_scale_device_hint">Scale name, settings and info</string>
+    <string name="scale_device_title">My scale</string>
     <string name="settings_scale_with_hint">Connect your scale in Prepare and the session follows the weight live.</string>
     <string name="settings_stage_vibration">Vibrate when each step starts</string>
     <string name="settings_stage_sound">Beep when each step starts</string>

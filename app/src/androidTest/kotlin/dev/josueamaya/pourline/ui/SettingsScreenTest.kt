@@ -50,6 +50,7 @@ class SettingsScreenTest {
   private var grindersOpened = 0
   private var replayCalls = 0
   private var scaleOffCalls = 0
+  private var myScaleOpened = 0
   private lateinit var scaleMode: ConnectionSettings
   private lateinit var grinderSettings: GrinderSettings
   private lateinit var grinders: GrinderRepository
@@ -77,6 +78,7 @@ class SettingsScreenTest {
           grinderDefaults = grinderSettings,
           scaleMode = scaleMode,
           onScaleOff = { scaleOffCalls++ },
+          onOpenScaleDevice = { myScaleOpened++ },
           onOpenGrinders = { grindersOpened++ },
           onReplayTour = { replayCalls++ },
           onBack = {},
@@ -142,6 +144,18 @@ class SettingsScreenTest {
     rule.onNodeWithText(context.getString(R.string.settings_scale_with)).performClick()
     assertEquals(true, scaleMode.useScale.value)
     assertEquals(1, scaleOffCalls)
+  }
+
+  @Test
+  fun theMyScaleRowOnlyShowsWithScaleAndOpens() {
+    rule.onNodeWithTag("settings_scale_device").performScrollTo().assertExists().performClick()
+    assertEquals(1, myScaleOpened)
+
+    rule.onNodeWithText(context.getString(R.string.settings_scale_without)).performScrollTo().performClick()
+    rule.onAllNodesWithTag("settings_scale_device").assertCountEquals(0)
+
+    rule.onNodeWithText(context.getString(R.string.settings_scale_with)).performClick()
+    rule.onNodeWithTag("settings_scale_device").performScrollTo().assertExists()
   }
 
   @Test
