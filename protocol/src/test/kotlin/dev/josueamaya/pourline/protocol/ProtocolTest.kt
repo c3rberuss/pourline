@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** Los vectores hex se calcularon de forma independiente (script Python), no con este código. */
@@ -93,5 +94,39 @@ class ProtocolTest {
     assertEquals(ScaleModel.DOT, AdvertisementInfo.parse(hex("01 01 02"))?.model)
     assertEquals(ScaleModel.ESPRO, AdvertisementInfo.parse(hex("02 03"))?.model)
     assertEquals(null, AdvertisementInfo.parse(hex("05 01")))
+  }
+
+  @Test
+  fun `standby time writes the seconds in big endian followed by two zeros`() {
+    assertArrayEquals(hex("a5 5a 03 16 00 04 01 2c 00 00 17 e2"), ScaleCommands.setStandbyTime(5).encode())
+    assertArrayEquals(hex("a5 5a 03 16 00 04 00 3c 00 00 2e e2"), ScaleCommands.setStandbyTime(1).encode())
+    assertArrayEquals(hex("a5 5a 03 16 00 04 17 34 00 00 58 66"), ScaleCommands.setStandbyTime(99).encode())
+  }
+
+  @Test
+  fun `standby time outside 1 to 99 minutes is rejected`() {
+    for (minutes in listOf(0, 100, -1)) {
+      try {
+        ScaleCommands.setStandbyTime(minutes)
+        fail("setStandbyTime($minutes) debía lanzar")
+      } catch (expected: IllegalArgumentException) {
+        // esperado
+      }
+    }
+  }
+
+  @Test
+  fun `forget device is an empty write of 0x1A`() {
+    assertArrayEquals(hex("a5 5a 03 1a 00 00 60 61"), ScaleCommands.forgetDevice().encode())
+  }
+
+  @Test
+  fun `the handshake also reads serial number, sound, sensitivity and standby time`() {
+    val cmds = listOf(
+      Cmd.BATTERY, Cmd.MODEL, Cmd.BREW_MODE, Cmd.TIMER, Cmd.PRECISION, Cmd.DEVICE_NAME, Cmd.WEIGHT_UNIT,
+      Cmd.FIRMWARE_VERSION, Cmd.SERIAL_NUMBER, Cmd.SOUND, Cmd.SENSITIVITY, Cmd.STANDBY_TIME,
+    )
+    assertEquals(cmds, ScaleCommands.handshake.map { it.cmd })
+    assertTrue(ScaleCommands.handshake.all { it.op == Op.READ && it.payload.isEmpty() })
   }
 }
