@@ -1029,9 +1029,11 @@ class ScaleSessionManager(
    */
   private fun change(control: DeviceControl, pending: Any, frame: Frame, onConfirmed: () -> Unit = {}) {
     val conn = connection.value ?: return
-    deviceController.begin(control, pending)
+    val generation = deviceController.begin(control, pending)
     scope.launch {
       val result = conn.request(frame)
+      // Si entretanto se conectó otra báscula, el resultado es de la conexión anterior: no toca el estado de la nueva.
+      if (!deviceController.isCurrent(generation)) return@launch
       if (result is RequestResult.Confirmed) {
         (result.value ?: requestedValue(frame))?.let(::onMessage)
         onConfirmed()

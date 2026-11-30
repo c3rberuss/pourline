@@ -258,6 +258,21 @@ class ScaleSessionManagerDeviceTest {
   }
 
   @Test
+  fun `a change still running on an old connection does not touch the new one`() {
+    readyScale()
+    manager.setSound(false) // la conexión vieja no contesta: su petición sigue hasta el plazo
+    advance(1_000)
+
+    readyScale()
+    manager.setSound(false)
+    advance(2_000) // vence el plazo de la petición vieja
+
+    assertEquals("el cambio nuevo sigue aplicándose", DeviceSetting.Known(true, pending = false), settings.sound)
+    advance(1_000)
+    assertEquals(DeviceSetting.Known(true, error = SettingError.NO_RESPONSE), settings.sound)
+  }
+
+  @Test
   fun `a change to the current value or to an unsupported setting sends nothing`() {
     readyScale()
     manager.setSound(true)

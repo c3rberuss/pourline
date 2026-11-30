@@ -32,8 +32,12 @@ internal class ScaleDeviceController(
 
   private var unsupportedJob: Job? = null
 
+  /** Sube con cada conexión nueva ([reset]): un cambio empezado en una conexión anterior no toca el estado de la nueva. */
+  private var generation = 0
+
   /** Una conexión nueva: todo vuelve a "leyendo". */
   fun reset() {
+    generation++
     unsupportedJob?.cancel()
     unsupportedJob = null
     _settings.value = ScaleDeviceSettings()
@@ -91,10 +95,17 @@ internal class ScaleDeviceController(
     }
   }
 
-  /** Empieza el cambio de [control] a [pending]: el control pasa a "aplicando" y se borra el error anterior. */
-  fun begin(control: DeviceControl, pending: Any) {
+  /**
+   * Empieza el cambio de [control] a [pending]: el control pasa a "aplicando" y se borra el error anterior. Devuelve la
+   * generación de la conexión, que el llamador comprueba con [isCurrent] antes de aplicar el resultado.
+   */
+  fun begin(control: DeviceControl, pending: Any): Int {
     _settings.update { it.withControl(control, pending, null) }
+    return generation
   }
+
+  /** Si [generation] sigue siendo la de la conexión actual (no hubo [reset] desde [begin]). */
+  fun isCurrent(generation: Int): Boolean = generation == this.generation
 
   /** Termina el cambio de [control] con el [result] de `request()`. */
   fun complete(control: DeviceControl, result: RequestResult) {
