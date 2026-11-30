@@ -6,6 +6,7 @@ import dev.josueamaya.pourline.protocol.Op
 import dev.josueamaya.pourline.protocol.ScaleCommands
 import dev.josueamaya.pourline.protocol.ScaleMessage
 import dev.josueamaya.pourline.protocol.ScaleMessageParser
+import dev.josueamaya.pourline.session.Sensitivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
@@ -176,10 +177,13 @@ internal fun requestedValue(frame: Frame): ScaleMessage? {
 /**
  * Si [a] y [b] son el mismo ajuste. La relectura del auto-apagado puede traer otro `normal_standby` y la del nombre,
  * bytes nulos, así que `StandbyTime` compara solo los segundos y `DeviceName`, el texto limpio ([cleanDeviceText]).
+ * `Sensitivity` compara la opción que se muestra ([Sensitivity.fromLevel]): cualquier nivel que no sea 1 o 2 es Baja.
  */
 internal fun sameSetting(a: ScaleMessage, b: ScaleMessage): Boolean = when {
   a is ScaleMessage.StandbyTime && b is ScaleMessage.StandbyTime -> a.first == b.first
   a is ScaleMessage.DeviceName && b is ScaleMessage.DeviceName -> cleanDeviceText(a.name) == cleanDeviceText(b.name)
+  a is ScaleMessage.Sensitivity && b is ScaleMessage.Sensitivity ->
+    Sensitivity.fromLevel(a.level) == Sensitivity.fromLevel(b.level)
   else -> a == b
 }
 

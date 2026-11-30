@@ -217,6 +217,25 @@ class ScaleRequestTest {
   }
 
   @Test
+  fun `the sensitivity reread compares the shown option`() = runTest {
+    // Baja se escribe como nivel 3, pero cualquier nivel que no sea 1 o 2 se muestra como Baja.
+    val connection = ready()
+    val confirmed = requestAsync(connection, ScaleCommands.setSensitivity(2))
+    runCurrent()
+    val reread = ScaleMessage.Sensitivity(0)
+    emit(connection, reread)
+    assertEquals(RequestResult.Confirmed(reread), confirmed.await())
+
+    val other = ready()
+    val rejected = requestAsync(other, ScaleCommands.setSensitivity(2))
+    runCurrent()
+    emit(other, ScaleMessage.Sensitivity(2))
+    advanceTimeBy(3_000)
+    runCurrent()
+    assertEquals("Media no es Baja", RequestResult.Rejected, rejected.await())
+  }
+
+  @Test
   fun `the name reread ignores null bytes and spaces`() = runTest {
     val connection = ready()
     val confirmed = requestAsync(connection, ScaleCommands.setDeviceName("Mi DOT"))
