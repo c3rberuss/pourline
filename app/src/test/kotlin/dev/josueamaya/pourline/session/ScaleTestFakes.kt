@@ -35,7 +35,14 @@ import kotlinx.coroutines.flow.map
 class FakeScaleConnection : ScaleConnection {
   override val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
   override val messages = MutableSharedFlow<ScaleMessage>(extraBufferCapacity = 64)
+  override var mtuNegotiated = true
   val sent = mutableListOf<Frame>()
+
+  /**
+   * Lo que la báscula contesta a cada trama enviada, en orden: se emite en `messages` dentro de `send`, después de
+   * registrar la trama. Permite probar un `Ack`, una relectura o las dos, en el orden que se quiera.
+   */
+  var respond: (Frame) -> List<ScaleMessage> = { emptyList() }
 
   /** Tramas cuyo envío falla (después de registrarse en [sent]). */
   val failing = mutableSetOf<Frame>()
@@ -58,6 +65,7 @@ class FakeScaleConnection : ScaleConnection {
   override suspend fun send(frame: Frame) {
     sent += frame
     if (frame in failing) throw IllegalStateException("fallo simulado")
+    respond(frame).forEach { messages.emit(it) }
   }
 
   override fun disconnect() {
@@ -85,9 +93,18 @@ class FakeScaleMemory(initial: RememberedScale? = null) : ScaleMemory {
   override val lastScale: StateFlow<RememberedScale?> = _lastScale.asStateFlow()
   val remembered = mutableListOf<RememberedScale>()
 
+  /** Cuántas veces se llamó a `forget()`. */
+  var forgets = 0
+    private set
+
   override fun remember(scale: RememberedScale) {
     remembered += scale
     _lastScale.value = scale
+  }
+
+  override fun forget() {
+    forgets++
+    _lastScale.value = null
   }
 }
 

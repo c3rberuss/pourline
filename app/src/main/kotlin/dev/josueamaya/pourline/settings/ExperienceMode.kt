@@ -64,6 +64,9 @@ enum class ExpertFeature {
 
   /** La regla de molienda de la tarjeta de Preparar y del paso 2 (SPEC-006). */
   GRIND_RULER,
+
+  /** La sensibilidad y la precisión de la báscula, en Ajustes > Mi báscula (SPEC-013). */
+  SCALE_TUNING,
 }
 
 /**

@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.session
 
 import dev.josueamaya.pourline.brew.BrewFit
+import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.BrewState
 import dev.josueamaya.pourline.brew.GuideState
 import dev.josueamaya.pourline.brew.TargetCurve
@@ -13,6 +14,7 @@ import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.TimerStatus
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.ConnectionState
+import dev.josueamaya.pourline.scale.cleanDeviceText
 import dev.josueamaya.pourline.settings.ReferenceKey
 
 /** Estado del guardado de la última sesión terminada. */
@@ -129,6 +131,14 @@ data class ScaleUiState(
    */
   val blocksDataImport: Boolean get() = hasSession || savedBrew == SavedBrew.Saving
 
+  /**
+   * Hay una preparación en curso (SPEC-013 §4): los pasos previos de la sesión guiada (`Armed` con sesión), la cuenta
+   * regresiva, `Armed` o `Active` con báscula y cualquier sesión sin báscula. El resumen con báscula (`Finished`) no
+   * cuenta. Mientras dura, los ajustes de la báscula no se pueden cambiar.
+   */
+  val brewInProgress: Boolean
+    get() = countdownS != null || brew.phase is BrewPhase.Active || (hasSession && (scaleless || brew.phase is BrewPhase.Armed))
+
   /** Ratio agua:café (p. ej. 15.0 → 1:15). */
   val ratio: Double? get() = dose?.takeIf { it > 0 && weight > 0 }?.let { weight / it }
 
@@ -162,8 +172,8 @@ data class ScaleUiState(
     is ScaleMessage.Battery -> copy(batteryPercent = message.percent)
     is ScaleMessage.UnitChanged -> if (message.unit != unit) copy(unit = message.unit, dose = null) else this
     is ScaleMessage.Model -> copy(model = message.model)
-    is ScaleMessage.FirmwareVersion -> copy(firmware = message.version)
-    is ScaleMessage.DeviceName -> copy(deviceName = message.name.ifBlank { deviceName })
+    is ScaleMessage.FirmwareVersion -> copy(firmware = cleanDeviceText(message.version) ?: firmware)
+    is ScaleMessage.DeviceName -> copy(deviceName = cleanDeviceText(message.name) ?: deviceName)
     is ScaleMessage.BrewModeStage -> copy(brewStage = message.description)
     else -> this
   }

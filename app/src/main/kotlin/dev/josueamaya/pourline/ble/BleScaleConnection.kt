@@ -71,6 +71,10 @@ class BleScaleConnection(
   private val parser = ScaleMessageParser()
   private val gattMutex = Mutex()
 
+  /** El MTU que dio `onMtuChanged` con éxito; 0 si no se negoció (se queda el de por defecto, 23). */
+  @Volatile private var mtu = 0
+  override val mtuNegotiated: Boolean get() = mtu >= MIN_MTU_FOR_LONG_NAME
+
   @Volatile private var pendingOp: CompletableDeferred<Int>? = null
   @Volatile private var connected = CompletableDeferred<Unit>()
   @Volatile private var gatt: BluetoothGatt? = null
@@ -101,6 +105,7 @@ class BleScaleConnection(
 
     override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
       Log.d(TAG, "MTU=$mtu status=$status")
+      if (status == BluetoothGatt.GATT_SUCCESS) this@BleScaleConnection.mtu = mtu
       pendingOp?.complete(status)
     }
 
@@ -130,6 +135,7 @@ class BleScaleConnection(
     try {
       _state.value = ConnectionState.Connecting(ConnectionStep.CONNECTING)
       decoder.reset()
+      mtu = 0
       connected = CompletableDeferred()
       // API 37 añade connectGatt(BluetoothGattConnectionSettings, …); esta variante funciona desde API 26.
       @Suppress("DEPRECATION")
@@ -210,7 +216,13 @@ class BleScaleConnection(
       decoder.feed(value).forEach { frame ->
         if (!frame.crcValid) Log.w(TAG, "CRC inválido (normal en la DOT): $frame")
         val message = parser.parse(frame)
-        if (message is ScaleMessage.Unknown) Log.d(TAG, "RX sin interpretar: $frame")
+        when (message) {
+          is ScaleMessage.Unknown -> Log.d(TAG, "RX sin interpretar: $frame")
+          // El peso llega a 10 Hz: no se registra. El resto (Ack, relecturas, notificaciones) sí, para ver en la
+          // prueba con la DOT qué contesta a cada escritura y en qué orden.
+          is ScaleMessage.Weight -> Unit
+          else -> Log.d(TAG, "RX $message")
+        }
         _messages.tryEmit(message)
       }
     }
@@ -303,5 +315,8 @@ class BleScaleConnection(
     const val TAG = "BleScale"
     const val CONNECT_TIMEOUT_MS = 15_000L
     const val BOND_TIMEOUT_MS = 30_000L
+
+    /** 3 bytes de ATT + 8 de trama (cabecera y CRC) + 20 del nombre más largo que admite la DOT. */
+    const val MIN_MTU_FOR_LONG_NAME = 31
   }
 }

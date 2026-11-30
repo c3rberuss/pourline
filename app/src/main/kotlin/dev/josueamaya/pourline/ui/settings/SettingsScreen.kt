@@ -69,6 +69,8 @@ fun SettingsScreen(
   onReplayTour: () -> Unit,
   onBack: (() -> Unit)?,
   onScaleOff: () -> Unit = {},
+  /** Abre Mi báscula (SPEC-013); la fila solo aparece con "Con báscula" y si se pasa. */
+  onOpenScaleDevice: (() -> Unit)? = null,
   backup: BackupViewModel? = null,
 ) {
   val useScale by scaleMode.useScale.collectAsStateWithLifecycle()
@@ -117,6 +119,16 @@ fun SettingsScreen(
           stringResource(if (useScale) R.string.settings_scale_with_hint else R.string.settings_scale_without_hint),
           type = AntTextType.Secondary,
         )
+        if (useScale && onOpenScaleDevice != null) {
+          AntListItem(
+            title = stringResource(R.string.settings_scale_device),
+            description = stringResource(R.string.settings_scale_device_hint),
+            modifier = Modifier.testTag("settings_scale_device"),
+            extra = { Icon(AntIcons.Right, contentDescription = null, modifier = Modifier.size(16.dp), tint = AntTheme.colors.textTertiary) },
+            divider = false,
+            onClick = onOpenScaleDevice,
+          )
+        }
       }
       GrindersRow(grinderRepository, grinderDefaults, onOpenGrinders)
       AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.mode_title)) {

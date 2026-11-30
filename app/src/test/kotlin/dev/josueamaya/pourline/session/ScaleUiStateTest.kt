@@ -82,4 +82,54 @@ class ScaleUiStateTest {
     assertFalse(ScaleUiState(savedBrew = SavedBrew.Saved(7)).blocksDataImport)
     assertFalse(ScaleUiState(savedBrew = SavedBrew.Failed).blocksDataImport)
   }
+
+  private fun brewState(phase: BrewPhase) = BrewState(phase, samples = emptyList(), currentStability = null, currentLevel = null)
+
+  private val finishedPhase = BrewPhase.Finished(
+    summary = BrewSummary(
+      totalTimeMs = 1_000, totalWaterG = 100.0, avgFlowGps = 1.0, maxFlowGps = 2.0, stabilityScore = null, stabilityLevel = null,
+      levelShare = emptyMap(), pours = emptyList(), finalRatio = null, reason = FinishReason.MANUAL, interrupted = false,
+    ),
+    rearmed = false,
+    pourIgnored = false,
+  )
+
+  @Test
+  fun `a brew is in progress during the prep steps, the countdown, an active brew and any scaleless session`() {
+    val plan = BrewPlan(doseG = 15.0, ratio = 16.0)
+
+    // Pasos previos de la sesión guiada: sesión abierta y `Armed`.
+    assertTrue(ScaleUiState(plan = plan).brewInProgress)
+    assertTrue(ScaleUiState(plan = plan, brew = brewState(BrewPhase.Armed)).brewInProgress)
+    // Cuenta regresiva de inicio.
+    assertTrue(ScaleUiState(countdownS = 3).brewInProgress)
+    // Con báscula, `Active` (con o sin sesión abierta).
+    assertTrue(ScaleUiState(brew = brewState(BrewPhase.Active(pouring = true))).brewInProgress)
+    assertTrue(ScaleUiState(plan = plan, brew = brewState(BrewPhase.Active(pouring = false))).brewInProgress)
+    // Cualquier fase de una sesión sin báscula.
+    assertTrue(ScaleUiState(plan = plan, scaleless = true).brewInProgress)
+    assertTrue(ScaleUiState(plan = plan, scaleless = true, brew = brewState(finishedPhase)).brewInProgress)
+  }
+
+  @Test
+  fun `no session or a finished scale brew is not in progress`() {
+    val plan = BrewPlan(doseG = 15.0, ratio = 16.0)
+
+    // Sin sesión, `Armed` por defecto no cuenta.
+    assertFalse(ScaleUiState().brewInProgress)
+    assertFalse(ScaleUiState(brew = brewState(BrewPhase.Armed)).brewInProgress)
+    // El resumen con báscula no cuenta, con o sin la sesión abierta.
+    assertFalse(ScaleUiState(brew = brewState(finishedPhase)).brewInProgress)
+    assertFalse(ScaleUiState(plan = plan, brew = brewState(finishedPhase)).brewInProgress)
+    // Una sesión cerrada con "Listo" tampoco.
+    assertFalse(ScaleUiState(savedBrew = SavedBrew.Saving, brew = brewState(finishedPhase)).brewInProgress)
+  }
+
+  @Test
+  fun `the device name and firmware drop null bytes and keep the previous value when empty`() {
+    val named = ScaleUiState().reduce(ScaleMessage.DeviceName("Mi DOT\u0000\u0000"))
+    assertEquals("Mi DOT", named.deviceName)
+    assertEquals("Mi DOT", named.reduce(ScaleMessage.DeviceName("\u0000")).deviceName)
+    assertEquals("1.2.3", ScaleUiState().reduce(ScaleMessage.FirmwareVersion("1.2.3\u0000")).firmware)
+  }
 }

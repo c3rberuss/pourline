@@ -33,7 +33,11 @@ import dev.josueamaya.pourline.protocol.TimerStatus
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.recipe.Recipe
 import dev.josueamaya.pourline.scale.ConnectionState
+import dev.josueamaya.pourline.scale.RequestResult
 import dev.josueamaya.pourline.scale.ScaleConnection
+import dev.josueamaya.pourline.scale.cleanDeviceText
+import dev.josueamaya.pourline.scale.request
+import dev.josueamaya.pourline.scale.requestedValue
 import dev.josueamaya.pourline.settings.CoffeeStore
 import dev.josueamaya.pourline.settings.NoCoffeeStore
 import dev.josueamaya.pourline.settings.ReferenceKey
@@ -43,12 +47,16 @@ import dev.josueamaya.pourline.sim.PourProfile
 import dev.josueamaya.pourline.sim.SimulatedScaleConnection
 import dev.josueamaya.pourline.ui.history.formatBrewDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -149,6 +157,13 @@ class ScaleSessionManager(
   /** La conexión activa; `null` sin destino o tras [disconnect]. */
   private val connection = MutableStateFlow<ScaleConnection?>(null)
 
+  /** Los ajustes de la báscula conectada y sus cambios en curso (SPEC-013). */
+  private val deviceController = ScaleDeviceController(scope)
+  val deviceSettings: StateFlow<ScaleDeviceSettings> = deviceController.settings
+
+  /** Cada cambio de un ajuste que falla, una vez (para el snackbar de Mi báscula). */
+  val deviceErrors: SharedFlow<SettingError> = deviceController.errors
+
   private val _target = MutableStateFlow<ScaleTarget?>(null)
 
   /** El destino elegido en el último [connect]; se conserva tras [disconnect] para poder reconectar. */
@@ -223,10 +238,14 @@ class ScaleSessionManager(
           if (!scaleless) stopCountdown()
           prep?.onDisconnected()
           if (session.state.phase is BrewPhase.Armed) armed = false
+          deviceController.onLost()
         } else if (s == ConnectionState.Ready) {
           prep?.takeIf { it.state.interrupted }?.onReconnected()
         }
-        if (s == ConnectionState.Ready) rememberRealScale()
+        if (s == ConnectionState.Ready) {
+          deviceController.onReady(connection.value?.mtuNegotiated ?: true)
+          rememberRealScale()
+        }
         // "Falló": una conexión que no llegó a `Ready`; perder una ya establecida es "desconectada" (D12).
         val failed = when (s) {
           is ConnectionState.Failed -> !wasReady
@@ -277,10 +296,23 @@ class ScaleSessionManager(
     }
   }
 
-  /** Solo una conexión real que llega a `Ready` se recuerda (D28). */
+  /**
+   * Solo una conexión real que llega a `Ready` se recuerda (D28). Se llama también cuando llegan el modelo, el firmware
+   * o el número de serie, que pueden tardar más que el `Ready`. Un campo que aún no ha llegado conserva el guardado de la
+   * misma báscula, y solo se escribe si algo cambia.
+   */
   private fun rememberRealScale() {
     val real = _target.value as? ScaleTarget.Real ?: return
-    memory.remember(RememberedScale(real.address, real.name))
+    val known = memory.lastScale.value?.takeIf { it.address == real.address }
+    val ui = _ui.value
+    val scale = RememberedScale(
+      address = real.address,
+      name = real.name,
+      model = ui.model ?: known?.model,
+      firmware = cleanDeviceText(ui.firmware) ?: known?.firmware,
+      serialNumber = deviceController.settings.value.serialNumber ?: known?.serialNumber,
+    )
+    if (scale != memory.lastScale.value) memory.remember(scale)
   }
 
   private fun onMessage(message: ScaleMessage) {
@@ -302,9 +334,12 @@ class ScaleSessionManager(
     }
     // El agua empezó la preparación antes de que acabara la cuenta regresiva: ya no hace falta.
     if (!scaleless && session.state.phase !is BrewPhase.Armed) stopCountdown()
+    deviceController.onMessage(message)
     publish { it.reduce(message) }
     handle(effects)
     applyPrep(prepEffects(message, now))
+    val isInfo = message is ScaleMessage.Model || message is ScaleMessage.FirmwareVersion || message is ScaleMessage.SerialNumber
+    if (isInfo && _ui.value.connection == ConnectionState.Ready) rememberRealScale()
   }
 
   /** Los pasos previos ven los pesos y las taras mientras no estén en el paso de verter (D42). */
@@ -581,6 +616,7 @@ class ScaleSessionManager(
    */
   fun connect(target: ScaleTarget) {
     closeConnection()
+    deviceController.reset()
     userDisconnected = false
     val created = connections.create(target)
     _target.value = target
@@ -904,6 +940,111 @@ class ScaleSessionManager(
   fun toggleUnit() = send(
     ScaleCommands.setWeightUnit(if (_ui.value.unit == WeightUnit.GRAMS) WeightUnit.OUNCES else WeightUnit.GRAMS),
   )
+
+  // --- Ajustes de la báscula (SPEC-013). Cada cambio espera la confirmación de la báscula con `request()`. ---
+
+  fun setSound(enabled: Boolean) {
+    val setting = deviceSettings.value.sound as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == enabled || !canChangeDevice()) return
+    change(DeviceControl.SOUND, enabled, ScaleCommands.setSound(enabled))
+  }
+
+  fun setSensitivity(level: Sensitivity) {
+    val setting = deviceSettings.value.sensitivity as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == level || !canChangeDevice()) return
+    change(DeviceControl.SENSITIVITY, level, ScaleCommands.setSensitivity(level.level - 1))
+  }
+
+  fun setPrecision(precision: Precision) {
+    val setting = deviceSettings.value.precision as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == precision || !canChangeDevice()) return
+    change(DeviceControl.PRECISION, precision, ScaleCommands.setPrecision(precision.value))
+  }
+
+  /** Cambia el auto-apagado a [minutes], de 1 a 99. */
+  fun setStandbyMinutes(minutes: Int) {
+    if (minutes !in ScaleCommands.STANDBY_MIN_MINUTES..ScaleCommands.STANDBY_MAX_MINUTES) return
+    val setting = deviceSettings.value.standbyMinutes as? DeviceSetting.Known ?: return
+    if (setting.pending != null || setting.value == minutes || !canChangeDevice()) return
+    change(DeviceControl.STANDBY, minutes, ScaleCommands.setStandbyTime(minutes))
+  }
+
+  /** Cambia la unidad con confirmación (a diferencia de [toggleUnit], que la envía y ya). */
+  fun setUnit(unit: WeightUnit) {
+    if (deviceSettings.value.unitChange.pending != null || _ui.value.unit == unit || !canChangeDevice()) return
+    change(DeviceControl.UNIT, unit, ScaleCommands.setWeightUnit(unit))
+  }
+
+  /**
+   * Cambia el nombre de la báscula. No envía nada si el nombre (recortado) está vacío o pasa del límite de bytes
+   * ([ScaleDeviceSettings.nameMaxBytes]). Al confirmarse, la báscula recordada y el destino real toman el nombre nuevo.
+   */
+  fun rename(name: String) {
+    val check = checkScaleName(name, deviceSettings.value.nameMaxBytes)
+    if (check.error != null || deviceSettings.value.renameChange.pending != null || !canChangeDevice()) return
+    val real = _target.value as? ScaleTarget.Real
+    if (check.name == (_ui.value.deviceName ?: real?.name)) return
+    change(DeviceControl.NAME, check.name, ScaleCommands.setDeviceName(check.name)) {
+      if (real != null && _target.value == real) {
+        _target.value = real.copy(name = check.name)
+        rememberRealScale()
+      }
+    }
+  }
+
+  /**
+   * Olvida la báscula: envía `0x1A`, y con cualquier resultado (confirmado, rechazado, sin respuesta o desconectado)
+   * desconecta, borra la báscula recordada y el destino. Con la simulada solo desconecta. Devuelve `null` si no se puede
+   * (sin conexión `Ready` o con una preparación en curso). Corre en el ámbito del gestor: salir de la pantalla no lo corta.
+   */
+  fun forgetScale(): Deferred<Unit>? {
+    if (!canChangeDevice()) return null
+    val real = _target.value as? ScaleTarget.Real
+    val conn = connection.value ?: return null
+    if (real == null) {
+      disconnect()
+      return CompletableDeferred(Unit)
+    }
+    deviceController.setForgetting(true)
+    return scope.async {
+      try {
+        conn.request(ScaleCommands.forgetDevice(), reread = false)
+      } finally {
+        // Mientras se esperaba el `Ack` pudo empezar otra conexión (desde Preparar o la reconexión): esa no se toca.
+        val replaced = connection.value.let { it != null && it !== conn }
+        if (!replaced) {
+          disconnect()
+          if (_target.value == real) _target.value = null
+        }
+        if (memory.lastScale.value?.address == real.address) memory.forget()
+        deviceController.setForgetting(false)
+      }
+      Unit
+    }
+  }
+
+  /** Se puede cambiar algo de la báscula: conectada, sin preparación en curso y sin estar olvidándola. */
+  private fun canChangeDevice(): Boolean =
+    connection.value?.state?.value == ConnectionState.Ready && !_ui.value.brewInProgress && !deviceSettings.value.forgetting
+
+  /**
+   * Empieza el cambio de [control] a [pending] y espera la confirmación de [frame]. Si se confirma, el valor (la
+   * relectura, o el pedido si confirmó el `Ack`) pasa por [onMessage] antes de cerrar el cambio, y luego corre [onConfirmed].
+   */
+  private fun change(control: DeviceControl, pending: Any, frame: Frame, onConfirmed: () -> Unit = {}) {
+    val conn = connection.value ?: return
+    val generation = deviceController.begin(control, pending)
+    scope.launch {
+      val result = conn.request(frame)
+      // Si entretanto se conectó otra báscula, el resultado es de la conexión anterior: no toca el estado de la nueva.
+      if (!deviceController.isCurrent(generation)) return@launch
+      if (result is RequestResult.Confirmed) {
+        (result.value ?: requestedValue(frame))?.let(::onMessage)
+        onConfirmed()
+      }
+      deviceController.complete(control, result)
+    }
+  }
 
   /** Guarda el peso actual como dosis de café y, con [tare], hace tara para empezar a verter (D18). */
   fun captureDose(tare: Boolean = true) {

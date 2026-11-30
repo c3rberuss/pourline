@@ -127,7 +127,7 @@ Construye las tramas que la app envía a la báscula. Todas devuelven `Frame`.
 |---|---|---|
 | `read(cmd)` | `READ cmd []` | Lectura genérica de cualquier comando |
 | `write(cmd, payload)` | `WRITE cmd payload` | Escritura genérica |
-| `handshake` | Lista de `read(...)` | Batería, modelo, modo, temporizador, precisión, nombre, unidad, firmware |
+| `handshake` | Lista de 12 `read(...)` | Batería, modelo, modo, temporizador, precisión, nombre, unidad, firmware, número de serie, sonido, sensibilidad, tiempo de espera |
 | `tare()` | `WRITE 0x0D [0,0]` | |
 | `startTimer()` | `WRITE 0x02 [1]` | |
 | `pauseTimer()` | `WRITE 0x02 [2]` | |
@@ -138,6 +138,8 @@ Construye las tramas que la app envía a la báscula. Todas devuelven `Frame`.
 | `setBrewMode(mode, stage)` | `WRITE 0x08 [mode, stage]` | |
 | `setSensitivity(level)` | `WRITE 0x17 [5, level+1]` | `level` empieza en 0 |
 | `setPrecision(value)` | `WRITE 0x18 [value]` | `1` o `10` |
+| `setStandbyTime(minutes)` | `WRITE 0x16 [u16 minutes*60, 0, 0]` | `minutes` de 1 a 99 (`STANDBY_MIN_MINUTES`..`STANDBY_MAX_MINUTES`); fuera de rango lanza `IllegalArgumentException` |
+| `forgetDevice()` | `WRITE 0x1A []` | Payload vacío; usar con `request(..., reread = false)` |
 | `setTargetDose(grams)` | `WRITE 0x04 [4, i32]` | **Experimental** |
 | `openRatioControl()` | `WRITE 0x04 [FF,0,0,0,0]` | **Experimental** |
 | `closeRatioControl()` | `WRITE 0x04 [1,0,0,0,0]` | **Experimental** |
@@ -266,8 +268,12 @@ interface ScaleConnection {
   suspend fun connect()           // conecta + handshake; lanza excepción si falla
   suspend fun send(frame: Frame)  // espera a que Android confirme la escritura
   fun disconnect()
+  val mtuNegotiated: Boolean      // por defecto true; BleScaleConnection lo pone a false si el MTU no deja caber un nombre de 20 bytes
 }
 ```
+
+`mtuNegotiated` solo lo usa «Mi báscula» para limitar el nombre a 12 bytes cuando el MTU es el de por
+defecto.
 
 ### `ConnectionState`
 
@@ -383,30 +389,49 @@ Se desconecta automáticamente en `onCleared()`.
 
 ### Leer un valor y esperar la respuesta
 
-`send()` termina cuando Android confirma la escritura, no cuando llega la respuesta. Para esperar
-la respuesta, suscríbete **antes** de enviar. Puedes añadir este helper:
+`send()` termina cuando Android confirma la escritura, no cuando llega la respuesta. La app trae el
+helper `request()` (`app/.../scale/ScaleRequest.kt`), que se suscribe a `messages` **antes** de enviar:
 
 ```kotlin
-suspend inline fun <reified T : ScaleMessage> ScaleConnection.request(
+suspend fun ScaleConnection.request(
   frame: Frame,
-  timeoutMs: Long = 2_000,
-): T = coroutineScope {
-  val response = async(start = CoroutineStart.UNDISPATCHED) { messages.filterIsInstance<T>().first() }
-  send(frame)
-  withTimeout(timeoutMs) { response.await() }
+  timeoutMs: Long = REQUEST_TIMEOUT_MS,   // 3 s, único para todo el intercambio
+  reread: Boolean = frame.op == Op.WRITE,
+): RequestResult
+
+sealed interface RequestResult {
+  data class Confirmed(val value: ScaleMessage? = null) : RequestResult  // value = la relectura, si llegó
+  data object Rejected : RequestResult      // Ack con error, o valor distinto al vencer el plazo
+  data object NoResponse : RequestResult    // nada dentro del plazo
+  data object Disconnected : RequestResult  // la conexión dejó de estar en Ready
 }
 
-// Uso
-val battery = scale.request<ScaleMessage.Battery>(ScaleCommands.read(Cmd.BATTERY))
-val firmware = scale.request<ScaleMessage.FirmwareVersion>(ScaleCommands.read(Cmd.FIRMWARE_VERSION))
+// Uso: una lectura se confirma con el primer mensaje de valor del mismo cmd
+val result = scale.request(ScaleCommands.read(Cmd.BATTERY))
+val battery = (result as? RequestResult.Confirmed)?.value as? ScaleMessage.Battery
 ```
 
 ### Comprobar que una escritura se aplicó
 
+Una escritura con `reread` (por defecto) envía la lectura del mismo `cmd` y se confirma con lo
+**primero** que llegue: el `Ack` correcto o la relectura con el valor pedido. Un `Ack` con error
+rechaza en el acto; una relectura con otro valor solo rechaza si al vencer el plazo no llegó ninguna
+de las dos confirmaciones.
+
 ```kotlin
-val ack = scale.request<ScaleMessage.Ack>(ScaleCommands.setSound(false))
-check(ack.cmd == Cmd.SOUND && ack.success)
+when (scale.request(ScaleCommands.setSound(false))) {
+  is RequestResult.Confirmed -> Unit            // aplicado
+  RequestResult.Rejected -> error("la báscula lo rechazó")
+  RequestResult.NoResponse -> error("sin respuesta en 3 s")
+  RequestResult.Disconnected -> error("sin conexión")
+}
+
+// Una escritura sin valor que releer se decide solo por su Ack
+scale.request(ScaleCommands.forgetDevice(), reread = false)
 ```
+
+Pedir `reread` de una escritura sin valor (`tare()`, `forgetDevice()`...) lanza
+`IllegalArgumentException`.
 
 ### Observar solo el peso
 

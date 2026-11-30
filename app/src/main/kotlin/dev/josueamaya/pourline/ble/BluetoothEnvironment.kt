@@ -1,6 +1,8 @@
 package dev.josueamaya.pourline.ble
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,6 +19,12 @@ interface BluetoothEnvironment {
 
   /** El adaptador está encendido; sigue a `ACTION_STATE_CHANGED`. */
   val enabled: StateFlow<Boolean>
+
+  /**
+   * El teléfono tiene emparejada la báscula de [address]. Sin permiso no se puede saber, y entonces es `false`. El valor
+   * por defecto lo usan los falsos que no lo necesitan.
+   */
+  fun isBonded(address: String): Boolean = false
 }
 
 /** Producción: lee el adaptador y escucha `ACTION_STATE_CHANGED` mientras viva el proceso. */
@@ -41,4 +49,16 @@ class AndroidBluetoothEnvironment(context: Context) : BluetoothEnvironment {
   }
 
   override fun permissionsGranted(): Boolean = appContext.hasBluetoothPermissions()
+
+  @SuppressLint("MissingPermission") // Se comprueba justo antes con `permissionsGranted()`.
+  override fun isBonded(address: String): Boolean {
+    if (!permissionsGranted()) return false
+    return try {
+      adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED
+    } catch (e: SecurityException) {
+      false
+    } catch (e: IllegalArgumentException) {
+      false
+    }
+  }
 }

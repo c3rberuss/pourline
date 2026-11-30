@@ -8,6 +8,7 @@ import dev.josueamaya.pourline.protocol.Frame
 import dev.josueamaya.pourline.protocol.FrameDecoder
 import dev.josueamaya.pourline.protocol.Op
 import dev.josueamaya.pourline.protocol.ScaleMessage
+import dev.josueamaya.pourline.protocol.ScaleCommands
 import dev.josueamaya.pourline.protocol.ScaleMessageParser
 import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.TimerStatus
@@ -66,14 +67,20 @@ class SimulatedScaleConnection : ScaleConnection {
   private var timer = TimerStatus.RESET
   private var tenths = 0
 
+  // Ajustes de la "báscula" (SPEC-013 §3.5): solo viven en memoria, mientras dura la conexión simulada.
+  private var sound = true
+  private var sensitivityLevel = 2
+  private var precision = 10
+  private var standbySeconds = 600
+  private var name = "DOT simulada"
+
   override suspend fun connect() {
     _state.value = ConnectionState.Connecting(ConnectionStep.CONNECTING)
     delay(400)
     _state.value = ConnectionState.Connecting(ConnectionStep.HANDSHAKE)
     delay(300)
     _state.value = ConnectionState.Ready
-    listOf(Cmd.BATTERY, Cmd.MODEL, Cmd.BREW_MODE, Cmd.TIMER, Cmd.DEVICE_NAME, Cmd.WEIGHT_UNIT, Cmd.FIRMWARE_VERSION)
-      .forEach { send(Frame(Op.READ, it)) }
+    ScaleCommands.handshake.forEach { send(it) }
     scope.launch {
       // Plazo fijo por tick: con `delay(TICK_MS)` suelto, el trabajo de cada tick retrasa el guion (~4 %) y los
       // vertidos guionizados salen más largos que su curva objetivo.
@@ -149,10 +156,14 @@ class SimulatedScaleConnection : ScaleConnection {
       Cmd.MODEL -> ScaleModel.DOT.firmwareName!!.encodeToByteArray()
       Cmd.BREW_MODE -> byteArrayOf(BrewMode.STANDARD.code.toByte(), 0)
       Cmd.TIMER -> byteArrayOf(timer.code.toByte())
-      Cmd.DEVICE_NAME -> "DOT simulada".encodeToByteArray()
+      Cmd.DEVICE_NAME -> name.encodeToByteArray()
       Cmd.WEIGHT_UNIT -> byteArrayOf(unit.code.toByte())
       Cmd.FIRMWARE_VERSION -> "SIM-1.0".encodeToByteArray()
-      Cmd.PRECISION -> byteArrayOf(10)
+      Cmd.PRECISION -> byteArrayOf(precision.toByte())
+      Cmd.SOUND -> byteArrayOf(if (sound) 1 else 0)
+      Cmd.SENSITIVITY -> byteArrayOf(sensitivityLevel.toByte())
+      Cmd.STANDBY_TIME -> standbyPayload()
+      Cmd.SERIAL_NUMBER -> SERIAL.encodeToByteArray()
       else -> return
     }
     emitFrame(Frame(Op.READ, cmd, payload))
@@ -173,16 +184,43 @@ class SimulatedScaleConnection : ScaleConnection {
         unit = WeightUnit.fromCode(frame.payload.first().toInt())
         emitFrame(Frame(Op.NOTIFY, Cmd.WEIGHT_UNIT, byteArrayOf(unit.code.toByte())))
       }
+      // Los ajustes guardan el valor, lo notifican y después llega el Ack genérico (como la unidad y el temporizador).
+      Cmd.SOUND -> frame.payload.firstOrNull()?.let {
+        sound = it.toInt() != 0
+        emitFrame(Frame(Op.NOTIFY, Cmd.SOUND, byteArrayOf(if (sound) 1 else 0)))
+      }
+      Cmd.SENSITIVITY -> if (frame.payload.size >= 2) {
+        sensitivityLevel = frame.payload[1].toInt()
+        emitFrame(Frame(Op.NOTIFY, Cmd.SENSITIVITY, byteArrayOf(sensitivityLevel.toByte())))
+      }
+      Cmd.PRECISION -> frame.payload.firstOrNull()?.toInt()?.takeIf { it == 1 || it == 10 }?.let {
+        precision = it
+        emitFrame(Frame(Op.NOTIFY, Cmd.PRECISION, byteArrayOf(precision.toByte())))
+      }
+      Cmd.STANDBY_TIME -> if (frame.payload.size >= 2) {
+        standbySeconds = ((frame.payload[0].toInt() and 0xFF) shl 8) or (frame.payload[1].toInt() and 0xFF)
+        emitFrame(Frame(Op.NOTIFY, Cmd.STANDBY_TIME, standbyPayload()))
+      }
+      // El nombre no se notifica: la tabla del protocolo no marca 0x0C como notificable. Lo confirma el Ack.
+      Cmd.DEVICE_NAME -> frame.payload.decodeToString().takeIf { it.isNotBlank() }?.let { name = it }
+      // Olvidar solo recibe el Ack: la simulada no se recuerda.
     }
     emitFrame(Frame(Op.WRITE, frame.cmd, byteArrayOf(1))) // ACK
   }
+
+  /** `[u16 segundos, u16 normal_standby]`; la simulada no distingue el segundo. */
+  private fun standbyPayload(): ByteArray =
+    byteArrayOf((standbySeconds ushr 8).toByte(), standbySeconds.toByte(), 0, 0)
 
   private suspend fun emitFrame(frame: Frame) {
     decoder.feed(frame.encode()).forEach { _messages.emit(parser.parse(it)) }
   }
 
-  private companion object {
-    const val TICK_MS = 100L
-    const val NANOS_PER_MS = 1_000_000L
+  companion object {
+    /** El número de serie de la simulada, para las pantallas y los tests. */
+    const val SERIAL = "SIM-0001"
+
+    private const val TICK_MS = 100L
+    private const val NANOS_PER_MS = 1_000_000L
   }
 }

@@ -10,6 +10,12 @@ interface ScaleConnection {
   val state: StateFlow<ConnectionState>
   val messages: Flow<ScaleMessage>
 
+  /**
+   * Si se negoció un MTU que deja caber un nombre de 20 bytes en una trama (ATT 3 + trama 8 + nombre 20). Solo la
+   * conexión BLE lo sabe; la simulada y las falsas de los tests lo dan por negociado.
+   */
+  val mtuNegotiated: Boolean get() = true
+
   /** Conecta y hace el handshake. Lanza excepción si falla. */
   suspend fun connect()
 
