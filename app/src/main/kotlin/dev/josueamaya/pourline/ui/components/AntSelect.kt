@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -141,6 +142,8 @@ fun <T> AntSelect(
           .semantics(mergeDescendants = true) {
             role = Role.DropdownList
             if (description != null) contentDescription = description
+            // `menuAnchor` no lo marca: sin esto TalkBack (y los tests) lo verían habilitado.
+            if (!enabled) disabled()
           }
           .let { if (testTag != null) it.testTag(testTag) else it },
       )
