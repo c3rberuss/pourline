@@ -1006,9 +1006,13 @@ class ScaleSessionManager(
       try {
         conn.request(ScaleCommands.forgetDevice(), reread = false)
       } finally {
-        disconnect()
-        memory.forget()
-        _target.value = null
+        // Mientras se esperaba el `Ack` pudo empezar otra conexión (desde Preparar o la reconexión): esa no se toca.
+        val replaced = connection.value.let { it != null && it !== conn }
+        if (!replaced) {
+          disconnect()
+          if (_target.value == real) _target.value = null
+        }
+        if (memory.lastScale.value?.address == real.address) memory.forget()
         deviceController.setForgetting(false)
       }
       Unit

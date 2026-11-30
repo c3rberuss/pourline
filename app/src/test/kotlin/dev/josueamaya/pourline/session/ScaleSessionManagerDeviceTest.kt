@@ -453,6 +453,24 @@ class ScaleSessionManagerDeviceTest {
   }
 
   @Test
+  fun `forget leaves alone a connection started while it waits for the ack`() {
+    readyScale()
+    val forgetting = manager.forgetScale()!!
+    val other = ScaleTarget.Real("11:22:33:44:55:66", "DOT-C3D4")
+
+    manager.connect(other) // desde Preparar, antes de que venza el plazo del `Ack`
+    val newer = connection
+    advance(3_000)
+
+    assertTrue(forgetting.isCompleted)
+    assertEquals(0, newer.disconnects)
+    assertEquals(other, manager.target.value)
+    assertEquals(ConnectionState.Ready, manager.ui.value.connection)
+    assertEquals("la báscula nueva sigue recordada", other.address, memory.lastScale.value?.address)
+    assertEquals(0, memory.forgets)
+  }
+
+  @Test
   fun `forgetting is published while it waits`() {
     readyScale()
     assertFalse(settings.forgetting)
