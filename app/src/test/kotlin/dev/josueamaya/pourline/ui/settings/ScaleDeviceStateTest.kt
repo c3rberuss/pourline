@@ -7,15 +7,10 @@ import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.scale.ConnectionStep
 import dev.josueamaya.pourline.session.BrewPlan
-import dev.josueamaya.pourline.session.ControlChange
-import dev.josueamaya.pourline.session.DeviceSetting
-import dev.josueamaya.pourline.session.Precision
 import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.session.ScaleDeviceSettings
 import dev.josueamaya.pourline.session.ScaleTarget
 import dev.josueamaya.pourline.session.ScaleUiState
-import dev.josueamaya.pourline.session.Sensitivity
-import dev.josueamaya.pourline.session.SettingError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -127,53 +122,5 @@ class ScaleDeviceStateTest {
     val ninety = standbyOptions(90)
     assertEquals(presets + 90, ninety.map { it.minutes })
     assertEquals(StandbyOption(90, current = true), ninety.last())
-  }
-
-  private fun known(error: SettingError?) = DeviceSetting.Known(true, error = error)
-
-  @Test
-  fun `a new error comes out once, also when it stays and when it is set again`() {
-    val clean = settings.copy(sound = DeviceSetting.Known(true))
-    val failed = settings.copy(sound = known(SettingError.REJECTED))
-    val applying = settings.copy(sound = DeviceSetting.Known(true, pending = false))
-
-    assertEquals(listOf(SettingError.REJECTED), newSettingErrors(clean, failed))
-    assertEquals("el mismo error que sigue no repite", emptyList<SettingError>(), newSettingErrors(failed, failed))
-    assertEquals(emptyList<SettingError>(), newSettingErrors(failed, clean))
-    // Borrado (al empezar otro cambio) y vuelto a poner: sale otra vez.
-    assertEquals(emptyList<SettingError>(), newSettingErrors(failed, applying))
-    assertEquals(listOf(SettingError.REJECTED), newSettingErrors(applying, failed))
-    // Otro error en el mismo control también cuenta.
-    assertEquals(listOf(SettingError.NO_RESPONSE), newSettingErrors(failed, settings.copy(sound = known(SettingError.NO_RESPONSE))))
-  }
-
-  @Test
-  fun `every one of the six controls reports its error`() {
-    val failures = listOf(
-      settings.copy(sound = DeviceSetting.Known(true, error = SettingError.REJECTED)),
-      settings.copy(sensitivity = DeviceSetting.Known(Sensitivity.LOW, error = SettingError.NO_RESPONSE)),
-      settings.copy(precision = DeviceSetting.Known(Precision.LOW, error = SettingError.REJECTED)),
-      settings.copy(standbyMinutes = DeviceSetting.Known(5, error = SettingError.NO_RESPONSE)),
-      settings.copy(unitChange = ControlChange(error = SettingError.REJECTED)),
-      settings.copy(renameChange = ControlChange(error = SettingError.NO_RESPONSE)),
-    )
-    val expected = listOf(
-      SettingError.REJECTED, SettingError.NO_RESPONSE, SettingError.REJECTED,
-      SettingError.NO_RESPONSE, SettingError.REJECTED, SettingError.NO_RESPONSE,
-    )
-
-    failures.zip(expected).forEach { (failed, error) -> assertEquals(listOf(error), newSettingErrors(settings, failed)) }
-    // Un estado sin conocer (Reading/Unsupported) no tiene error.
-    assertEquals(emptyList<SettingError>(), newSettingErrors(settings, settings.copy(sound = DeviceSetting.Unsupported)))
-    // Varios a la vez salen todos.
-    val all = ScaleDeviceSettings(
-      sound = DeviceSetting.Known(true, error = SettingError.REJECTED),
-      sensitivity = DeviceSetting.Known(Sensitivity.LOW, error = SettingError.REJECTED),
-      precision = DeviceSetting.Known(Precision.LOW, error = SettingError.REJECTED),
-      standbyMinutes = DeviceSetting.Known(5, error = SettingError.REJECTED),
-      unitChange = ControlChange(error = SettingError.REJECTED),
-      renameChange = ControlChange(error = SettingError.REJECTED),
-    )
-    assertEquals(6, newSettingErrors(settings, all).size)
   }
 }

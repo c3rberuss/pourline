@@ -7,8 +7,11 @@ import dev.josueamaya.pourline.scale.cleanDeviceText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,6 +32,13 @@ internal class ScaleDeviceController(
 ) {
   private val _settings = MutableStateFlow(ScaleDeviceSettings())
   val settings: StateFlow<ScaleDeviceSettings> = _settings.asStateFlow()
+
+  /**
+   * Cada cambio fallido, una vez: el aviso no se deduce comparando [settings], porque un `StateFlow` se salta estados
+   * intermedios y dos fallos seguidos del mismo control se verían como uno solo.
+   */
+  private val _errors = MutableSharedFlow<SettingError>(extraBufferCapacity = 16)
+  val errors: SharedFlow<SettingError> = _errors.asSharedFlow()
 
   private var unsupportedJob: Job? = null
 
@@ -116,6 +126,7 @@ internal class ScaleDeviceController(
       is RequestResult.Confirmed, is RequestResult.Disconnected -> null
     }
     _settings.update { it.withControl(control, null, error) }
+    if (error != null) _errors.tryEmit(error)
   }
 
   fun setForgetting(forgetting: Boolean) {

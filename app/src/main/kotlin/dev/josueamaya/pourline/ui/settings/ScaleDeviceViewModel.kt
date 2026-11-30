@@ -71,13 +71,9 @@ class ScaleDeviceViewModel(
   val events: Flow<ScaleDeviceEvent> = _events.receiveAsFlow()
 
   init {
-    // Cada error sale una vez: solo se compara con lo que había al abrir la pantalla, así que un fallo anterior no se repite.
+    // Cada fallo llega una vez como evento; uno anterior a abrir la pantalla no se repite.
     viewModelScope.launch {
-      var previous = manager.deviceSettings.value
-      manager.deviceSettings.collect { current ->
-        newSettingErrors(previous, current).forEach { _events.send(ScaleDeviceEvent.Error(it)) }
-        previous = current
-      }
+      manager.deviceErrors.collect { _events.send(ScaleDeviceEvent.Error(it)) }
     }
   }
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -255,6 +256,25 @@ class ScaleSessionManagerDeviceTest {
     assertEquals(ConnectionState.Disconnected, manager.ui.value.connection)
     advance(3_000)
     assertEquals(DeviceSetting.Known(true), settings.sound)
+  }
+
+  @Test
+  fun `every failed change is reported once, also two equal failures in a row`() {
+    val errors = mutableListOf<SettingError>()
+    scope.launch { manager.deviceErrors.collect { errors += it } }
+    readyScale().respond = { frame -> if (isWrite(frame)) listOf(ack(frame.cmd, success = false)) else emptyList() }
+
+    manager.setSound(false)
+    manager.setSound(false)
+    manager.setStandbyMinutes(5)
+    connection.respond = { emptyList() }
+    manager.setPrecision(Precision.LOW)
+    advance(3_000)
+
+    assertEquals(
+      listOf(SettingError.REJECTED, SettingError.REJECTED, SettingError.REJECTED, SettingError.NO_RESPONSE),
+      errors,
+    )
   }
 
   @Test

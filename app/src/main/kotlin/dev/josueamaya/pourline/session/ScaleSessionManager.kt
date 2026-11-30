@@ -56,6 +56,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,6 +160,9 @@ class ScaleSessionManager(
   /** Los ajustes de la báscula conectada y sus cambios en curso (SPEC-013). */
   private val deviceController = ScaleDeviceController(scope)
   val deviceSettings: StateFlow<ScaleDeviceSettings> = deviceController.settings
+
+  /** Cada cambio de un ajuste que falla, una vez (para el snackbar de Mi báscula). */
+  val deviceErrors: SharedFlow<SettingError> = deviceController.errors
 
   private val _target = MutableStateFlow<ScaleTarget?>(null)
 

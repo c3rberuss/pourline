@@ -3,12 +3,10 @@ package dev.josueamaya.pourline.ui.settings
 import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.ConnectionState
-import dev.josueamaya.pourline.session.DeviceSetting
 import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.session.ScaleDeviceSettings
 import dev.josueamaya.pourline.session.ScaleTarget
 import dev.josueamaya.pourline.session.ScaleUiState
-import dev.josueamaya.pourline.session.SettingError
 
 /** Qué hace "Conectar" sin conexión: pedir permisos, encender el Bluetooth o conectar (como la tarjeta de Preparar). */
 enum class OfflineAction { GRANT, ENABLE, CONNECT }
@@ -85,16 +83,3 @@ fun standbyOptions(currentMinutes: Int?): List<StandbyOption> {
   return (presets + StandbyOption(currentMinutes, current = true)).sortedBy { it.minutes }
 }
 
-/** Los errores de cambio que aparecen en [new] y no estaban en [old], de los seis controles; cada fallo sale una sola vez. */
-fun newSettingErrors(old: ScaleDeviceSettings, new: ScaleDeviceSettings): List<SettingError> {
-  fun DeviceSetting<*>.error(): SettingError? = (this as? DeviceSetting.Known<*>)?.error
-  val pairs = listOf(
-    old.sound.error() to new.sound.error(),
-    old.sensitivity.error() to new.sensitivity.error(),
-    old.precision.error() to new.precision.error(),
-    old.standbyMinutes.error() to new.standbyMinutes.error(),
-    old.unitChange.error to new.unitChange.error,
-    old.renameChange.error to new.renameChange.error,
-  )
-  return pairs.mapNotNull { (before, after) -> after?.takeIf { it != before } }
-}
