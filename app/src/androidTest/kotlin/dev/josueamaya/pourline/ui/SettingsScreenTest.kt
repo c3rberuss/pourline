@@ -102,7 +102,8 @@ class SettingsScreenTest {
 
   @Test
   fun selectingAValueSavesIt() {
-    rule.onNodeWithText(context.getString(R.string.settings_auto_finish_value, 30)).performClick()
+    // La fila «Mi báscula» empuja las opciones hacia abajo: en pantallas bajas quedan fuera de la vista.
+    rule.onNodeWithText(context.getString(R.string.settings_auto_finish_value, 30)).performScrollTo().performClick()
 
     assertEquals(30, settings.autoFinishSeconds.value)
     val stored = prefs().getInt(BrewSettings.KEY_AUTO_FINISH, -1)
