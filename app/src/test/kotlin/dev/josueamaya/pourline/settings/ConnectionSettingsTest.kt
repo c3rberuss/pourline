@@ -97,4 +97,18 @@ class ConnectionSettingsTest {
     assertTrue(settings.useScale.value)
     assertTrue(ConnectionSettings(prefs).scaleModeChosen.value)
   }
+
+  @Test
+  fun `forget without a chosen mode keeps the inferred mode after a restart without marking it chosen`() {
+    val settings = ConnectionSettings(prefs)
+    settings.remember(RememberedScale("AA:BB", "DOT"))
+    assertTrue(ConnectionSettings(prefs).useScale.value)
+
+    settings.forget()
+
+    val restarted = ConnectionSettings(prefs)
+    assertNull(restarted.lastScale.value)
+    assertTrue("olvidar no pasa a «Sin báscula»", restarted.useScale.value)
+    assertFalse(restarted.scaleModeChosen.value)
+  }
 }

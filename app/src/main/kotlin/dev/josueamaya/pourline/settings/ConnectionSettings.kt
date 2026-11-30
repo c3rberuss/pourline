@@ -49,6 +49,9 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
 
   override fun forget() {
     prefs.edit {
+      // Sin modo elegido, el modo se deduce de la báscula recordada: se guarda el actual para que olvidarla no lo cambie.
+      // Va en otra clave para que no cuente como elegido (`scaleModeChosen`).
+      if (!prefs.contains(KEY_USE_SCALE)) putBoolean(KEY_USE_SCALE_INFERRED, readUseScale())
       remove(KEY_ADDRESS)
       remove(KEY_NAME)
       remove(KEY_MODEL)
@@ -99,7 +102,11 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
 
   /** Sin elección, se usa báscula si hay una recordada. */
   private fun readUseScale(): Boolean =
-    if (prefs.contains(KEY_USE_SCALE)) prefs.getBoolean(KEY_USE_SCALE, true) else _lastScale.value != null
+    when {
+      prefs.contains(KEY_USE_SCALE) -> prefs.getBoolean(KEY_USE_SCALE, true)
+      prefs.contains(KEY_USE_SCALE_INFERRED) -> prefs.getBoolean(KEY_USE_SCALE_INFERRED, true)
+      else -> _lastScale.value != null
+    }
 
   private fun read(): RememberedScale? {
     val address = prefs.getString(KEY_ADDRESS, null) ?: return null
@@ -119,5 +126,8 @@ class ConnectionSettings internal constructor(private val prefs: SharedPreferenc
     const val KEY_FIRMWARE = "last_scale_firmware"
     const val KEY_SERIAL = "last_scale_serial"
     const val KEY_USE_SCALE = "use_scale"
+
+    /** El modo deducido que se guarda al olvidar la báscula sin haber elegido modo; no cuenta como elegido. */
+    const val KEY_USE_SCALE_INFERRED = "use_scale_inferred"
   }
 }
