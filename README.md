@@ -53,6 +53,11 @@ App Android para preparar café de filtro con las básculas TIMEMORE Black Mirro
 - **Generador del método 4:6** (Tetsu Kasuya): elige sabor, intensidad y ritmo de vertido, y guárdalo como receta.
 - **Compartir recetas** como imagen con un código QR que otra instalación de Pourline puede importar.
 
+### Mi báscula
+- **Configura la báscula sin la app oficial** desde Ajustes > Báscula > Mi báscula: sonido de los botones, apagado automático y unidad g/oz. En modo Experto, también la sensibilidad y la precisión.
+- **Cambia el nombre** de la báscula y consulta su modelo, firmware, número de serie y batería. Sin conexión se muestra la última información conocida.
+- **Olvida la báscula** cuando la cambias o la regalas.
+
 ### Y además
 - Modos **Básico** y **Experto** según cuánto detalle quieras ver.
 - **Recorrido guiado** la primera vez que abres la app.
