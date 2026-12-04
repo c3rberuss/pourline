@@ -129,6 +129,27 @@ class BrewRepositoryMappingTest {
   }
 
   @Test
+  fun `the beverage goes from the finished brew to the entity and back to the summary`() {
+    val finished = scalelessFinished(PlannedAmounts(15.0, 250.0))
+    val withBeverage = finished.copy(summary = finished.summary.copy(beverageG = 238.4))
+
+    assertEquals(238.4, brewEntity(withBeverage, scalelessContext(), preview).beverageG!!, 0.0)
+    assertNull(brewEntity(finished, scalelessContext(), preview).beverageG)
+  }
+
+  @Test
+  fun `a dripper lifted brew keeps its reason`() {
+    val finished = scalelessFinished(PlannedAmounts(15.0, 250.0))
+    val lifted = finished.copy(summary = finished.summary.copy(reason = FinishReason.DRIPPER_LIFTED, beverageG = 220.0))
+
+    val entity = brewEntity(lifted, scalelessContext(), preview)
+
+    assertEquals(FinishReason.DRIPPER_LIFTED, entity.finishReason)
+    assertFalse(entity.interrupted)
+    assertEquals(220.0, entity.beverageG!!, 0.0)
+  }
+
+  @Test
   fun `a brew with a scale keeps scaleless false by default`() {
     val context = BrewContext(
       startedAtEpochMs = 1,

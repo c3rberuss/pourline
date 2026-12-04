@@ -84,6 +84,16 @@ class BrewSummaryCalculatorTest {
   }
 
   @Test
+  fun `the beverage goes to the summary and is null by default`() {
+    val samples = listOf(s(0, 4.0, water = 0.0), s(100, 4.0, water = 250.0))
+    assertNull(summary(samples).beverageG)
+    val withBeverage = summarize(samples, emptyList(), 100, FinishReason.DRIPPER_LIFTED, 15.0, beverageG = 238.4)
+    assertEquals(238.4, withBeverage.beverageG!!, 0.0)
+    assertEquals(FinishReason.DRIPPER_LIFTED, withBeverage.reason)
+    assertFalse(withBeverage.interrupted)
+  }
+
+  @Test
   fun `interrupted only when disconnected`() {
     val samples = listOf(s(0, 4.0), s(100, 4.0))
     assertTrue(summary(samples, reason = FinishReason.DISCONNECTED).interrupted)

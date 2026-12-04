@@ -99,6 +99,14 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
     withContext(Dispatchers.IO + NonCancellable) { dao.applyDetails(id, details, amounts) }
   }
 
+  /**
+   * Como [updateDetails], y escribe también el peso de la bebida (`null` la vacía), en la misma transacción. Es la que usa
+   * la edición del historial; [updateDetails] no toca la bebida.
+   */
+  suspend fun updateEdit(id: Long, details: BrewDetails, amounts: PlannedAmounts?, beverageG: Double?) {
+    withContext(Dispatchers.IO + NonCancellable) { dao.applyEdit(id, details, amounts, beverageG) }
+  }
+
   /** Vincula la preparación a un café, o la desvincula con `null` (quita también el nombre). Actualiza `lastUsedAtEpochMs`. */
   suspend fun setCoffee(brewId: Long, coffeeId: Long?) {
     withContext(Dispatchers.IO + NonCancellable) { dao.linkCoffee(brewId, coffeeId) }
@@ -198,6 +206,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
       finalRatio = entity.finalRatio,
       reason = entity.finishReason,
       interrupted = entity.interrupted,
+      beverageG = entity.beverageG,
     ),
     curveError = curve.error,
     target = target.curve,
@@ -252,5 +261,6 @@ internal fun brewEntity(finished: FinishedBrew, context: BrewContext, preview: B
     targetEndMs = target?.fit?.targetEndMs,
     fitScore = target?.fit?.score,
     scaleless = context.scaleless,
+    beverageG = summary.beverageG,
   )
 }

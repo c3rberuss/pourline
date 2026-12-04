@@ -96,6 +96,8 @@ data class BrewEntity(
   val grindLabel: String? = null,
   /** Preparada sin báscula (SPEC-007): sin curva, flujo ni estabilidad; la dosis y el agua son las del plan. */
   @ColumnInfo(defaultValue = "0") val scaleless: Boolean = false,
+  /** El peso de la bebida en la jarra, en gramos (SPEC-014); `null` si no se midió ni se escribió. */
+  val beverageG: Double? = null,
 )
 
 /** Muestras y vertidos codificados con [BrewCurveCodec]. 1:1 con [BrewEntity]. */

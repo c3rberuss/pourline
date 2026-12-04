@@ -176,10 +176,10 @@ necesita F7. F9 necesita F7 y F8. F10 necesita F3 y puede ir en paralelo con F5�
 
 | Fase | Contenido | Tamaño | Estado |
 |---|---|---|---|
-| F0 | Línea base: dispositivos, tests de las clases que se tocan, lint y cambios sin commitear | S | Pendiente |
-| F1 | Método V60 NEO: enumerado, métodos con gotero, nombre, QR 10, nivel de molienda, catálogo de molinos 3 y respaldo del rango de V60 | S | Pendiente |
-| F2 | Catálogo de recetas: las 5 recetas NEO, `revision` 6, README, script y skill | S | Pendiente |
-| F3 | Modelo e historial: `DRIPPER_LIFTED`, `beverageG` en el resumen y la entidad, Room 9 y escritura desde la edición | M | Pendiente |
+| F0 | Línea base: dispositivos, tests de las clases que se tocan, lint y cambios sin commitear | S | Hecha |
+| F1 | Método V60 NEO: enumerado, métodos con gotero, nombre, QR 10, nivel de molienda, catálogo de molinos 3 y respaldo del rango de V60 | S | Hecha |
+| F2 | Catálogo de recetas: las 5 recetas NEO, `revision` 6, README, script y skill | S | Hecha |
+| F3 | Modelo e historial: `DRIPPER_LIFTED`, `beverageG` en el resumen y la entidad, Room 9 y escritura desde la edición | M | Hecha |
 | F4 | Copia de seguridad: `beverageG` en el DTO y `FORMAT_VERSION` 3 | S | Pendiente |
 | F5 | `BrewSession`: detección del levantamiento, segunda tara, inactividad y log | L | Pendiente |
 | F6 | `PrepFlow` con gotero, efecto `SetDripper` y numeración de los pasos | M | Pendiente |

@@ -24,7 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.room.testing.MigrationTestHelper
 
-/** Migraciones 1 → 2, 2 → 3, 3 → 4, 4 → 5, 5 → 6, 6 → 7 y 7 → 8 sobre bases creadas con los esquemas exportados. */
+/** Migraciones 1 → 2, 2 → 3, 3 → 4, 4 → 5, 5 → 6, 6 → 7, 7 → 8 y 8 → 9 sobre bases creadas con los esquemas exportados. */
 @RunWith(AndroidJUnit4::class)
 class HistoryMigrationTest {
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -129,7 +129,7 @@ class HistoryMigrationTest {
 
     // Y la base se abre con Room y se lee por los DAO.
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       runBlocking {
@@ -164,13 +164,13 @@ class HistoryMigrationTest {
   }
 
   @Test
-  fun aFreshInstallIsCreatedAtVersion8WithoutRecipes() = runBlocking {
+  fun aFreshInstallIsCreatedAtVersion9WithoutRecipes() = runBlocking {
     val context = instrumentation.targetContext
     context.deleteDatabase(NAME)
     val fresh = HistoryDatabase.create(context, NAME, texts)
     try {
       assertEquals(0, fresh.recipeDao().observeAll().first().size)
-      assertEquals(8, fresh.openHelper.readableDatabase.version)
+      assertEquals(9, fresh.openHelper.readableDatabase.version)
       assertEquals(0, fresh.openHelper.readableDatabase.query("SELECT COUNT(*) FROM grinders").use { it.moveToFirst(); it.getInt(0) })
       assertEquals(0, fresh.openHelper.readableDatabase.query("SELECT COUNT(*) FROM recipe_stages").use { it.moveToFirst(); it.getInt(0) })
       assertFalse(fresh.brewDao().list(null, null).first().isNotEmpty())
@@ -322,7 +322,7 @@ class HistoryMigrationTest {
   fun migrates4To5ThenRoomReadsEverything() = runBlocking {
     helper.createDatabase(NAME, 4).use { seedV4(it) }
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       val recipes = RecipeRepository(room, texts)
@@ -396,7 +396,7 @@ class HistoryMigrationTest {
 
     // En la base migrada la clave foránea funciona: vincular un café y borrarlo deja `coffeeId = null` y el nombre.
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       runBlocking {
@@ -509,7 +509,7 @@ class HistoryMigrationTest {
 
     // Leídas con Room, la curva de cada receta es idéntica punto a punto a la calculada con las filas v3.
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       runBlocking {
@@ -663,7 +663,7 @@ class HistoryMigrationTest {
   fun migrates5To6ThenRoomReadsEverything() = runBlocking {
     helper.createDatabase(NAME, 5).use { seedV5(it) }
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       val repository = BrewRepository(room)
@@ -765,7 +765,7 @@ class HistoryMigrationTest {
   fun migrates6To7ThenRoomReadsEverything() = runBlocking {
     helper.createDatabase(NAME, 6).use { seedV6(it) }
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
       val brews = BrewRepository(room).list(BrewFilter()).first()
@@ -928,19 +928,36 @@ class HistoryMigrationTest {
     db.close()
   }
 
+  // --- 8 → 9 (SPEC-014) ---
+
   @Test
-  fun migrates1To8ThenRoomReadsEverything() = runBlocking {
+  fun migrates8To9AddsTheBeverageAsNull() {
+    helper.createDatabase(NAME, 8).use { seedV6(it) }
+    val before = helper.runMigrationsAndValidate(NAME, 8, false).use { db -> dumpOf(db, v5Dump) }
+
+    val db = helper.runMigrationsAndValidate(NAME, 9, true, MIGRATION_8_9)
+
+    assertTrue("beverageG" in columns(db, "brews"))
+    assertEquals(before, dumpOf(db, v5Dump))
+    assertEquals(listOf<String?>(null, null), dumpOf(db, "SELECT beverageG FROM brews ORDER BY id").map { it.single() })
+    db.execSQL("UPDATE brews SET beverageG = 238.4 WHERE id = 1")
+    assertEquals(listOf<String?>("238.4", null), dumpOf(db, "SELECT beverageG FROM brews ORDER BY id").map { it.single() })
+    assertEquals(0, db.query("PRAGMA foreign_key_check").use { it.count })
+    db.close()
+  }
+
+  @Test
+  fun migrates1To9ThenRoomReadsEverything() = runBlocking {
     helper.createDatabase(NAME, 1).use { db -> insertV1Brew(db, 1, "Etiopía", "Etiopía Guji", 1_700_000_000_000) }
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
-      .addMigrations(
-        migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts),
-      )
+      .addMigrations(*historyMigrations(texts))
       .build()
     try {
-      assertEquals(8, room.openHelper.readableDatabase.version)
+      assertEquals(9, room.openHelper.readableDatabase.version)
       val brews = BrewRepository(room).list(BrewFilter()).first()
       assertEquals(listOf(1L), brews.map { it.id })
       assertNull(room.brewDao().brew(1)!!.referenceKey)
+      assertNull(room.brewDao().brew(1)!!.beverageG)
       val recipes = RecipeRepository(room, texts)
       val all = recipes.all().sortedBy { it.id }
       assertEquals(listOf(texts.builtInName(LegacyBuiltIns.V60_CLASSIC), texts.builtInName(LegacyBuiltIns.FOUR_SIX)), all.map { it.name })

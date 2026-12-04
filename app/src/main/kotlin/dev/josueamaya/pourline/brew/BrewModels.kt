@@ -17,7 +17,8 @@ enum class StabilityLevel { STABLE, IRREGULAR, TURBULENT }
 
 data class Pour(val index: Int, val startMs: Long, val endMs: Long, val waterG: Double)
 
-enum class FinishReason { INACTIVITY, TIMER_PAUSED, TIMER_RESET, MANUAL, DISCONNECTED, MAX_DURATION }
+/** [DRIPPER_LIFTED]: se levantó el gotero de la jarra y la bebida quedó pesada (SPEC-014). */
+enum class FinishReason { INACTIVITY, TIMER_PAUSED, TIMER_RESET, MANUAL, DISCONNECTED, MAX_DURATION, DRIPPER_LIFTED }
 
 data class BrewSummary(
   val totalTimeMs: Long,
@@ -36,6 +37,8 @@ data class BrewSummary(
   val reason: FinishReason,
   /** `true` si `reason == DISCONNECTED`. */
   val interrupted: Boolean,
+  /** El peso de la bebida en la jarra, en gramos; `null` si no se detectó el levantamiento del gotero (SPEC-014). */
+  val beverageG: Double? = null,
 )
 
 sealed interface BrewPhase {

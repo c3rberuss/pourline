@@ -319,3 +319,13 @@ fun migration7To8(texts: RecipeTexts): Migration = object : Migration(7, 8) {
     }
   }
 }
+
+/**
+ * Migración 8 → 9 (SPEC-014): `beverageG` en `brews`, `REAL` nullable y sin `DEFAULT`. Las filas existentes quedan con
+ * `NULL`.
+ */
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    db.execSQL("ALTER TABLE `brews` ADD COLUMN `beverageG` REAL")
+  }
+}

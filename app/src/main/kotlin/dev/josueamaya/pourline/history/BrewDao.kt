@@ -105,6 +105,9 @@ abstract class BrewDao {
     rating: Int?,
   )
 
+  @Query("UPDATE brews SET beverageG = :beverageG WHERE id = :id")
+  protected abstract suspend fun updateBeverage(id: Long, beverageG: Double?): Int
+
   /** Reescribe la dosis, el agua y el ratio de una preparación sin báscula; en una con báscula no toca nada (SPEC-007 §3.5). */
   @Query("UPDATE brews SET doseG = :doseG, totalWaterG = :totalWaterG, finalRatio = :finalRatio WHERE id = :id AND scaleless = 1")
   protected abstract suspend fun updateScalelessAmounts(id: Long, doseG: Double?, totalWaterG: Double, finalRatio: Double?): Int
@@ -166,6 +169,16 @@ abstract class BrewDao {
       normalized.rating,
     )
     if (amounts != null) updateScalelessAmounts(id, amounts.doseG, amounts.waterG, amounts.ratio)
+  }
+
+  /**
+   * Como [applyDetails], más el peso de la bebida (SPEC-014): escribe siempre [beverageG], también `null` para vaciarla,
+   * en la misma transacción.
+   */
+  @Transaction
+  open suspend fun applyEdit(id: Long, details: BrewDetails, amounts: PlannedAmounts?, beverageG: Double?) {
+    applyDetails(id, details, amounts)
+    updateBeverage(id, beverageG)
   }
 
   /** Borra la preparación (y su curva, por la cascada) y devuelve lo borrado, o `null` si no existía. */
