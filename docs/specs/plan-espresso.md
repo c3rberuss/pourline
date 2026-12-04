@@ -784,3 +784,41 @@ Con el teléfono del usuario, la precisión de la DOT en alta y `adb logcat -s B
 - **Comparación:** las filas de `CompareRows` siguen hablando de agua y estabilidad; en dos espressos podrían mostrar
   rendimiento y primeras gotas.
 - **README:** una línea de "Modo espresso" en "Qué hace", si el usuario lo quiere.
+
+## 9. Registro de la implementación (2026-12-04)
+
+F1 a F13 hechas en `feat/espresso`, una fase por commit. Línea base de F0: `lintDebug` con 20 avisos (los mismos al
+final de cada fase). F14: los tests JVM de los paquetes `brew`, `history`, `recipe`, `backup`, `settings`, `session`,
+`ui.prepare`, `ui.history`, `ui.recipes` y `ui.session` (1087 tests, 0 fallos), `compileDebugAndroidTestKotlin` y
+`lintDebug` en verde. `8.json`, `BrewSession.kt` y `protocol/` no cambian respecto a `develop`; existe `9.json`.
+
+Desviaciones menores respecto al plan (ninguna cambia el comportamiento acordado):
+
+- **`ScaleUiState.cancelledShot`** guarda el instante de la cancelación (`clock()`) y no el t0 del shot: el estado
+  `CANCELLED` publica `t0 = null`. Solo sirve de identificador para que la pantalla actúe una vez.
+- **`espresso_seconds_value`** no se añadió: `formatFirstDrops` devuelve «N s» directamente y la cadena no se usaría.
+- **Dosis de una receta de espresso en Preparar** reutiliza `prepare_espresso_range_error`; `recipe_error_espresso_dose`
+  se usa solo en el editor de recetas (`FieldError.ESPRESSO_DOSE_INVALID`).
+- **`brew_facts_shot_result`** se añadió en F10 (el resumen), no en F11; en F11 se reutiliza. En lugar de
+  `brew_facts_yield`, `brew_facts_first_drops` y `brew_facts_preinfusion` se reutilizan `espresso_yield`,
+  `espresso_first_drops` y `espresso_preinfusion` (mismo texto).
+- **Cantidades planeadas de un espresso sin báscula**: las construye el gestor (`PlannedAmounts(dosis, rendimiento ?: 0)`)
+  en lugar de cambiar `plannedAmounts`.
+- **El resumen de una receta de espresso** vive en `RecipeRow` (compartido por el selector y la lista de recetas), no
+  en `TargetPicker`.
+- **Comparación**: `BrewCompareScreen` decide `espresso = A y B son espressos` y lo pasa a `CompareChart`, en lugar de
+  `BrewCompareViewModel`.
+- **`EspressoFactsCard`** recibe además el café y `onOpenCoffee` (para la fila del café, como `BrewFactsCard`); el código
+  común de las dos tarjetas se extrajo a `FactsHeader` y `FactsFooter`.
+- **Edición de un shot**: el rendimiento vacío de un espresso sin báscula usa `brew_edit_yield` («Rendimiento (g)») y
+  el mismo error que el agua; la preinfusión solo se muestra en Experto.
+- **Editor de recetas**: las heredadas (D32) se abren con `legacyEspresso = true` y el formulario inicial sin esa marca,
+  de modo que quedan "modificadas" sin escribir nada; `PendingMethod` envuelve el método pendiente porque `null`
+  ("Sin método") es un valor válido.
+- **Ajustes**: el `AntStepper` (vertical) lleva dos cadenas más para accesibilidad, `settings_espresso_alert_increase`
+  y `settings_espresso_alert_decrease`.
+- **androidTest**: solo compilan. Se corrigieron `comparableCount(espresso = false)` en `BrewDaoTest` y
+  `HistoryMigrationTest`, y `TargetPickerTest` (`RecipeListItem` ganó tres campos antes de `stageCount`).
+
+Pendiente: el E2E por adb de §7.4 (ver el informe final), la prueba con la DOT real de §7.5 y, si SPEC-014 se fusiona
+antes, la renumeración de la migración de §1.4.
