@@ -13,6 +13,8 @@ enum class PrepStep { TARE, DOSE, TARE_FOR_POUR, POUR }
  * @param stableProgress 0..1: cuánto de la ventana de estabilidad del paso de la dosis se ha cumplido.
  * @param waitingTare se envió "Tarar" desde la app y aún no se confirma.
  * @param interrupted la báscula se desconectó durante los pasos previos y aún no ha vuelto.
+ * @param beansDose la dosis es la de los granos pesados antes de moler y el café molido aún no se ha pesado: el paso 3
+ *   pide añadirlo. Una recaptura (el café molido en la báscula) la sustituye y lo pone a `false`.
  */
 data class PrepState(
   val step: PrepStep = PrepStep.TARE,
@@ -21,6 +23,7 @@ data class PrepState(
   val stableProgress: Float = 0f,
   val waitingTare: Boolean = false,
   val interrupted: Boolean = false,
+  val beansDose: Boolean = false,
 )
 
 /** Lo que el gestor ejecuta por cuenta de [PrepFlow] (D42). */
@@ -79,10 +82,13 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   private var zeroSinceMs: Long? = null
   private var sawWeight = false
 
-  /** Empieza en el paso 1; con una dosis ya capturada ([knownDoseG]) el paso 2 se da por hecho (D24). */
-  fun start(knownDoseG: Double?): List<PrepEffect> {
+  /**
+   * Empieza en el paso 1; con una dosis ya capturada ([knownDoseG]) el paso 2 se da por hecho (D24). [fromBeans]: esa
+   * dosis es la de los granos pesados antes de moler ("Pesar granos").
+   */
+  fun start(knownDoseG: Double?, fromBeans: Boolean = false): List<PrepEffect> {
     reset()
-    state = PrepState(doseG = knownDoseG)
+    state = PrepState(doseG = knownDoseG, beansDose = fromBeans && knownDoseG != null)
     return emptyList()
   }
 
@@ -207,8 +213,12 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
     val stable = pushReading(grams, nowMs, minG = minDoseWeight(), maxG = objectiveDoseG * config.recaptureMaxShare) ?: return emptyList()
     val dose = round1(stable)
     val current = state.doseG
-    if (current != null && abs(dose - current) <= config.recaptureDeltaG) return emptyList()
-    state = state.copy(doseG = dose)
+    if (current != null && abs(dose - current) <= config.recaptureDeltaG) {
+      // El café molido pesa lo mismo que los granos: la dosis no cambia, pero el café ya está en la báscula.
+      if (state.beansDose) state = state.copy(beansDose = false)
+      return emptyList()
+    }
+    state = state.copy(doseG = dose, beansDose = false)
     return listOf(PrepEffect.SetDose(dose))
   }
 

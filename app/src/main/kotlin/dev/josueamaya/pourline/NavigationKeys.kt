@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 /** Raíz de la pestaña Preparar: la tarjeta de báscula y la configuración de la preparación. */
 @Serializable data object Prepare : NavKey
 
+/** Preparar → Pesar granos: pesa el café en grano antes de molerlo y lo fija como dosis. */
+@Serializable data object WeighBeans : NavKey
+
 /** La sesión guiada de preparación: pasos previos, vertido y resumen. Sin barra inferior. */
 @Serializable data object Session : NavKey
 

@@ -3,6 +3,7 @@ package dev.josueamaya.pourline.ui.prepare
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josueamaya.pourline.ble.BluetoothEnvironment
+import dev.josueamaya.pourline.brew.toGrams
 import dev.josueamaya.pourline.coffee.PickedCoffee
 import dev.josueamaya.pourline.grinder.GrindCardState
 import dev.josueamaya.pourline.scale.ConnectionState
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlin.math.abs
 
 /**
  * Lo que muestra Preparar. Con receta ([target] no es `null`) el ratio es el suyo y la dosis se puede cambiar si la receta
@@ -44,6 +46,10 @@ data class PrepareUiState(
   val canStart: Boolean,
   /** Con báscula (tarjeta y "Empezar" guiado) o sin ella (solo "Empezar" sin báscula). Ver [ScaleModeStore]. */
   val useScale: Boolean = true,
+  /** La dosis capturada (la de "Pesar granos" o la de una sesión que no llegó a empezar), en gramos; `null` sin ella. */
+  val capturedDoseG: Double? = null,
+  /** Sube con cada "Usar" de Pesar granos: Preparar vuelve a leer entonces sus campos de dosis. */
+  val beanWeighs: Int = 0,
 ) {
   /** El ratio agua:café de la receta; `null` sin dosis. */
   val recipeRatio: Double? get() = recipeDoseG?.takeIf { it > 0 }?.let { waterG / it }
@@ -69,11 +75,13 @@ class PrepareViewModel(
   private val environment: Flow<Pair<Boolean, Boolean>> = combine(permissions, bluetooth.enabled) { p, e -> p to e }
   private val plan: Flow<BrewPlan> = combine(defaults.defaultDoseG, defaults.defaultRatio, ::BrewPlan)
 
-  private val scaleSide: Flow<Triple<ScaleTarget?, RememberedScale?, Boolean>> =
-    combine(manager.target, memory.lastScale, scaleMode.useScale, ::Triple)
+  private val scaleSide: Flow<ScaleSide> =
+    combine(manager.target, memory.lastScale, scaleMode.useScale, manager.beanWeighs, ::ScaleSide)
+
+  private data class ScaleSide(val target: ScaleTarget?, val remembered: RememberedScale?, val useScale: Boolean, val beanWeighs: Int)
 
   val ui: StateFlow<PrepareUiState> = combine(manager.ui, scaleSide, environment, plan) { scale, side, env, brewPlan ->
-    build(scale, side.first, side.second, env.first, env.second, brewPlan, side.third)
+    build(scale, side.target, side.remembered, env.first, env.second, brewPlan, side.useScale, side.beanWeighs)
   }.stateIn(
     viewModelScope,
     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -85,6 +93,7 @@ class PrepareViewModel(
       bluetooth.enabled.value,
       BrewPlan(defaults.defaultDoseG.value, defaults.defaultRatio.value),
       scaleMode.useScale.value,
+      manager.beanWeighs.value,
     ),
   )
 
@@ -104,6 +113,7 @@ class PrepareViewModel(
     bluetoothOn: Boolean,
     plan: BrewPlan,
     useScale: Boolean,
+    beanWeighs: Int,
   ): PrepareUiState {
     val target = scale.target
     return PrepareUiState(
@@ -124,6 +134,8 @@ class PrepareViewModel(
       recipeNominalDoseG = target?.nominalDoseG,
       canStart = scale.connection == ConnectionState.Ready,
       useScale = useScale,
+      capturedDoseG = scale.dose?.let { toGrams(it, scale.unit) },
+      beanWeighs = beanWeighs,
     )
   }
 
@@ -160,6 +172,7 @@ class PrepareViewModel(
   fun setDose(text: String): Boolean {
     val dose = parseFreeDose(text) ?: return false
     defaults.setDefaultDoseG(dose)
+    forgetOtherCapturedDose(dose)
     return true
   }
 
@@ -167,7 +180,17 @@ class PrepareViewModel(
   fun setRecipeDose(text: String): Boolean {
     val dose = parseFreeDose(text) ?: return false
     manager.setRecipeDose(dose)
+    forgetOtherCapturedDose(dose)
     return true
+  }
+
+  /**
+   * Escribir otra dosis deja sin efecto la capturada (la de "Pesar granos" o la de una sesión que no llegó a empezar):
+   * si no, la sesión daría por hecha una dosis que ya no es la de Preparar, y con receta la capturada mandaría.
+   */
+  private fun forgetOtherCapturedDose(grams: Double) {
+    val captured = manager.ui.value.let { scale -> scale.dose?.let { toGrams(it, scale.unit) } } ?: return
+    if (abs(captured - grams) >= SAME_DOSE_G) manager.clearDose()
   }
 
   /** Guarda el ratio si el texto vale (D27); devuelve si valía. */
@@ -179,5 +202,8 @@ class PrepareViewModel(
 
   private companion object {
     const val STOP_TIMEOUT_MS = 5_000L
+
+    /** Dos dosis que difieren menos que esto son la misma (los campos tienen un decimal). */
+    const val SAME_DOSE_G = 0.05
   }
 }

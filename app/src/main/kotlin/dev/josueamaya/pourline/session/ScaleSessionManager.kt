@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 /**
  * La conexión con la báscula y la sesión de preparación, a nivel de app (un objeto por proceso). La conexión se
@@ -138,6 +139,14 @@ class ScaleSessionManager(
    * otra deja de aplicar. Escala la receta como una dosis capturada, que manda si la hay.
    */
   private var plannedDose: Pair<ReferenceKey, Double>? = null
+
+  /** Los granos pesados con "Pesar granos" (en gramos): la sesión sabe así que la dosis aún no es café molido. */
+  private var beanDoseG: Double? = null
+
+  private val _beanWeighs = MutableStateFlow(0)
+
+  /** Cuántas veces se ha usado "Pesar granos" ([useBeanDose]); Preparar reinicia con ella sus campos de dosis. */
+  val beanWeighs: StateFlow<Int> = _beanWeighs.asStateFlow()
 
   /** El reloj de 100 ms de la sesión sin báscula mientras está en `Active` (D5). */
   private var scalelessTicker: Job? = null
@@ -684,7 +693,10 @@ class ScaleSessionManager(
     forgetFrozen()
     sessionPlan = plan
     val objective = _ui.value.target?.let { it.scaledDoseG ?: it.nominalDoseG } ?: plan.doseG
-    prep = PrepFlow(objective).also { flow -> flow.start(_ui.value.dose?.let { toGrams(it, _ui.value.unit) }) }
+    val knownDoseG = _ui.value.dose?.let { toGrams(it, _ui.value.unit) }
+    // Otra dosis distinta de la de los granos (capturada, recapturada o borrada) ya no es la de "Pesar granos".
+    val fromBeans = knownDoseG != null && beanDoseG?.let { abs(it - knownDoseG) < SAME_DOSE_G } == true
+    prep = PrepFlow(objective).also { flow -> flow.start(knownDoseG, fromBeans) }
     if (_ui.value.savedBrew != null) saveGeneration.incrementAndGet()
     publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null) }
   }
@@ -1060,6 +1072,20 @@ class ScaleSessionManager(
     publish { it.copy(dose = null) }
   }
 
+  /**
+   * "Usar" de Pesar granos: los granos pesados antes de moler son la dosis capturada, en gramos. La receta se escala a
+   * ella y "Empezar" da el paso de la dosis por hecho (D24); el paso 3 pide entonces añadir el café molido. Se ignora
+   * con una sesión abierta. Devuelve si se fijó.
+   */
+  fun useBeanDose(grams: Double): Boolean {
+    if (grams <= 0 || _ui.value.hasSession || session.state.phase is BrewPhase.Active) return false
+    beanDoseG = grams
+    setSessionDose(grams)
+    // Después de la dosis: Preparar relee sus campos al ver el contador nuevo.
+    _beanWeighs.update { it + 1 }
+    return true
+  }
+
   /** Botón "Terminar" de la gráfica. */
   fun finishBrew() {
     val effects = if (scaleless) timed.finish(clock()) else session.finish(clock())
@@ -1208,6 +1234,9 @@ class ScaleSessionManager(
 
     private const val TAG = "ScaleSessionManager"
     private const val TICK_MS = 1_000L
+
+    /** Dos dosis que difieren menos que esto son la misma (la resolución de la báscula es 0,1 g). */
+    private const val SAME_DOSE_G = 0.05
   }
 }
 
