@@ -186,6 +186,17 @@ class ScaleSessionManagerDeviceTest {
   }
 
   @Test
+  fun `the DOT hides the sound even though it answers the read`() {
+    connectReal()
+    emit(ScaleMessage.Model(ScaleModel.DOT, "TES017"), ScaleMessage.Sound(false))
+    assertEquals(DeviceSetting.Unsupported, settings.sound)
+
+    connectReal()
+    emit(ScaleMessage.Model(ScaleModel.BASIC3, "TES016"), ScaleMessage.Sound(false))
+    assertEquals("otra báscula sí lo muestra", DeviceSetting.Known(false), settings.sound)
+  }
+
+  @Test
   fun `while applying the control is pending and a second change is ignored`() {
     readyScale()
 
