@@ -6,7 +6,7 @@
 
 **Café de filtro, vertido a vertido.**
 
-App Android para preparar café de filtro con las básculas TIMEMORE Black Mirror por Bluetooth, o sin báscula.
+App Android para preparar café de filtro y espresso con las básculas TIMEMORE Black Mirror por Bluetooth. El café de filtro también se prepara sin báscula.
 
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-1668E8.svg)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
@@ -40,8 +40,17 @@ App Android para preparar café de filtro con las básculas TIMEMORE Black Mirro
 - **Recetas paso a paso** con cuatro tipos de paso: Verter, Remover, Esperar y Acción. Cada tipo tiene su color, y el cambio de paso se avisa con sonido y vibración.
 - **Recetas recomendadas**: recetas de baristas y campeonatos en Recetas > Recomendadas. Se preparan tal cual, sin guardarlas, o se guarda una copia para ajustarla. El catálogo vive en [`catalog/recipes.json`](catalog/README.md) y se actualiza sin publicar una versión nueva.
 - **Cuenta atrás de inicio** y tiempo total de la receta a la vista.
+- **Pasos previos guiados**: tara, dosis y vertido. Con V60, V60 NEO, Kalita Wave u Origami, la app pesa el gotero antes del café y no hace falta una segunda tara.
+- **Pesar los granos** antes de moler y usar ese peso como dosis.
 - **Gráfica de vertido en tiempo real**: peso, flujo y regularidad del chorro, comparados con la curva objetivo de la receta.
+- **Bebida real**: al levantar el gotero, la preparación termina sola y guarda el peso de la bebida que quedó en la jarra. Se puede corregir después en el historial.
 - **Con o sin báscula**: sin báscula, la app te guía con el temporizador de cada paso.
+
+### Espresso
+- **Tiros con la báscula**: elige «Espresso» en Preparar o una receta de espresso. El tiro empieza con un botón al activar la bomba o solo con las primeras gotas, y termina solo cuando deja de caer café o al retirar la taza.
+- **Gráfica del tiro** con peso y flujo, el rendimiento objetivo como línea y el rango de tiempo como franja. Un aviso suena unos gramos antes del rendimiento (ajustable en Ajustes).
+- **Recetas de espresso** con dosis, rendimiento y rango de tiempo.
+- **Historial de tiros** con el tiempo hasta las primeras gotas, la preinfusión y la comparación entre espressos.
 
 ### Registrar
 - **Historial** de cada preparación, con su gráfica, notas de cata y comparación con preparaciones anteriores.
