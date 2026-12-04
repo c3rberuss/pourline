@@ -258,6 +258,9 @@ class BleScaleConnection(
   /** La app oficial empareja antes de pedir el MTU. Si no se completa, se intenta seguir igual. */
   private suspend fun bond(device: BluetoothDevice) {
     val result = CompletableDeferred<Boolean>()
+    // `BOND_NONE` justo después de `createBond()` puede ser el estado de antes de empezar: solo cuenta como fallo tras
+    // haber visto `BOND_BONDING`.
+    var bondStarted = false
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(c: Context, intent: Intent) {
         val d = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
@@ -268,18 +271,32 @@ class BleScaleConnection(
         }
       }
     }
+    // Exportado: el aviso lo manda el proceso de Bluetooth, que para `RECEIVER_NOT_EXPORTED` es otra app, y no llegaba
+    // (la DOT se emparejaba en 2,6 s y la conexión esperaba los 30 s del plazo, 2026-12-04). Es una difusión protegida:
+    // ninguna otra app puede enviarla.
     ContextCompat.registerReceiver(
       context,
       receiver,
       IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-      ContextCompat.RECEIVER_NOT_EXPORTED,
+      ContextCompat.RECEIVER_EXPORTED,
     )
     try {
       if (!device.createBond()) {
         Log.w(TAG, "createBond() rechazado; se continúa sin emparejar")
         return
       }
-      val bonded = withTimeoutOrNull(BOND_TIMEOUT_MS) { result.await() }
+      val bonded = withTimeoutOrNull(BOND_TIMEOUT_MS) {
+        // Respaldo por si el aviso no llega: se consulta también el estado del vínculo.
+        while (!result.isCompleted) {
+          when (device.bondState) {
+            BluetoothDevice.BOND_BONDED -> result.complete(true)
+            BluetoothDevice.BOND_NONE -> if (bondStarted) result.complete(false)
+            else -> bondStarted = true
+          }
+          if (!result.isCompleted) delay(BOND_POLL_MS)
+        }
+        result.await()
+      }
       Log.d(TAG, "bond result=$bonded")
     } finally {
       context.unregisterReceiver(receiver)
@@ -316,6 +333,7 @@ class BleScaleConnection(
     const val TAG = "BleScale"
     const val CONNECT_TIMEOUT_MS = 15_000L
     const val BOND_TIMEOUT_MS = 30_000L
+    private const val BOND_POLL_MS = 250L
 
     /** 3 bytes de ATT + 8 de trama (cabecera y CRC) + 20 del nombre más largo que admite la DOT. */
     const val MIN_MTU_FOR_LONG_NAME = 31
