@@ -32,6 +32,11 @@ data class BrewConfig(
   val liftStableMs: Long = 2_000,
   /** Variación máxima (g) de las lecturas dentro de una ventana estable del levantamiento. */
   val liftToleranceG: Double = 0.3,
+  /**
+   * Con el gotero capturado, la inactividad solo termina la sesión tras este tiempo sin verter (o `autoFinishMs` si es
+   * mayor): es el respaldo si no se detecta el levantamiento, más largo que cualquier drawdown.
+   */
+  val dripperInactivityMs: Long = 300_000,
 ) {
   fun levelOf(score: Int): StabilityLevel = when {
     score >= levelStableMin -> StabilityLevel.STABLE

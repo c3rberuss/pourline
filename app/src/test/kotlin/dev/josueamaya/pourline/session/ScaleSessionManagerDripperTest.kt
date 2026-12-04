@@ -180,9 +180,21 @@ class ScaleSessionManagerDripperTest {
     repeat(60) { weight(115.0 + it * 0.5 + 0.5, 5.0) }
     repeat(5) { weight(145.5) }
     assertTrue(ui.brew.phase is BrewPhase.Active)
-    advanceSeconds(300)
+    advanceSeconds(240)
     assertTrue(ui.brew.phase is BrewPhase.Active)
     assertTrue(saver.calls.isEmpty())
+  }
+
+  @Test
+  fun `with the dripper five minutes without pouring end the brew as a backstop`() {
+    armedWithDripper()
+    repeat(5) { weight(115.0) }
+    repeat(60) { weight(115.0 + it * 0.5 + 0.5, 5.0) }
+    repeat(5) { weight(145.5) }
+    advanceSeconds(310)
+    val finished = ui.brew.phase as BrewPhase.Finished
+    assertEquals(FinishReason.INACTIVITY, finished.summary.reason)
+    assertNull(finished.summary.beverageG)
   }
 
   @Test

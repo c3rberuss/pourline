@@ -1028,6 +1028,38 @@ class BrewSessionTest {
   }
 
   @Test
+  fun `with the dripper a long inactivity ends a brew whose lift was missed`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    val lastPourMs = scale.nowMs - 3_000 - scale.state.t0MonoMs!!
+    scale.idle(296_000)
+    scale.tick(autoFinishMs = 60_000)
+    scale.assertActive(pouring = false)
+    scale.idle(1_100)
+    scale.tick(autoFinishMs = 60_000)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.INACTIVITY, summary.reason)
+    assertEquals(lastPourMs.toDouble(), summary.totalTimeMs.toDouble(), 100.0)
+    assertNull(summary.beverageG)
+  }
+
+  @Test
+  fun `a lift right after the last pour is measured from the recent peak`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pour(5.0, 50_000) // lectura 365; la referencia estable sigue en 115
+    scale.idle(1_000)
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(220.0, summary.beverageG!!, 0.0)
+    assertEquals(365.0, events.first { it.outcome == LiftOutcome.CANDIDATE }.referenceG!!, 0.1)
+  }
+
+  @Test
   fun `without the dripper inactivity ends the brew as before`() {
     val scale = FakeScale()
     scale.grossG = 0.0

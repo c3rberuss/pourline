@@ -18,9 +18,10 @@ import kotlin.math.abs
  *
  * **Levantamiento del gotero (SPEC-014).** Con [setDripper] (el peso del gotero con el filtro), en `Active` la sesión busca
  * una caída brusca de la lectura (al menos [BrewConfig.liftDropShare] del gotero más la dosis, desde la última lectura
- * estable) que se mantenga estable [BrewConfig.liftStableMs]. Si la bebida que deja es válida (entre 0 y el agua vertida),
- * termina con [FinishReason.DRIPPER_LIFTED] en el instante de la caída y guarda la bebida. Con el gotero capturado la
- * inactividad no termina la sesión. Cada paso de la detección se informa a [onLift].
+ * estable o desde el máximo de los últimos [BrewConfig.liftStableMs]) que se mantenga estable [BrewConfig.liftStableMs].
+ * Si la bebida que deja es válida (entre 0 y el agua vertida), termina con [FinishReason.DRIPPER_LIFTED] en el instante
+ * de la caída y guarda la bebida. Con el gotero capturado la inactividad solo termina la sesión tras
+ * [BrewConfig.dripperInactivityMs], como respaldo. Cada paso de la detección se informa a [onLift].
  */
 class BrewSession(
   private val config: BrewConfig = BrewConfig(),
@@ -107,6 +108,9 @@ class BrewSession(
   private var tareOffsetG: Double? = 0.0
   private var referenceG: Double? = null
   private val referenceWindow = StableWindow(config.liftToleranceG, config.liftStableMs)
+
+  /** Las lecturas válidas de los últimos `liftStableMs`: la caída también se mide desde su máximo. */
+  private val recentReadings = ArrayDeque<LiftPoint>()
   private var liftCandidate: LiftCandidate? = null
   private var suppressPours = false
 
@@ -213,8 +217,8 @@ class BrewSession(
     if (kind != Kind.ACTIVE) return emptyList()
     val tMs = nowMs - t0
     closePourIfGap(tMs)
-    // Con el gotero capturado la sesión acaba al levantarlo, no por inactividad (SPEC-014 §3.4).
-    val inactivityAt = if (dripperG != null) Long.MAX_VALUE else lastAboveMs + autoFinishMs
+    // Con el gotero capturado la sesión acaba al levantarlo; la inactividad larga es solo el respaldo (SPEC-014 §3.4).
+    val inactivityAt = lastAboveMs + if (dripperG != null) maxOf(autoFinishMs, config.dripperInactivityMs) else autoFinishMs
     val maxAt = config.maxDurationMs
     if (tMs >= inactivityAt || tMs >= maxAt) {
       if (inactivityAt <= maxAt) {
@@ -402,6 +406,7 @@ class BrewSession(
   private fun resetLiftTracking(referenceG: Double?) {
     this.referenceG = referenceG
     referenceWindow.clear()
+    recentReadings.clear()
     liftCandidate = null
     suppressPours = false
   }
@@ -429,8 +434,11 @@ class BrewSession(
         referenceWindow.clear()
         return false
       }
-      val reference = referenceG
+      val reference = dropReference(tMs)
       if (reference != null && reference - weightG >= thresholdG) {
+        // Un levantamiento justo tras verter, antes de que una ventana estable suba la referencia, se mide desde el máximo.
+        referenceG = reference
+        recentReadings.clear()
         liftCandidate = LiftCandidate(tMs, lastValidWaterG ?: 0.0, StableWindow(config.liftToleranceG, config.liftStableMs)).also {
           it.window.add(tMs, weightG)
         }
@@ -438,6 +446,7 @@ class BrewSession(
         storeDisturbed(tMs, waterG, flowGps)
         return true
       }
+      recentReadings.addLast(LiftPoint(tMs, weightG))
       trackReference(tMs, weightG, thresholdG)
       return false
     }
@@ -454,6 +463,7 @@ class BrewSession(
       emitLift(LiftOutcome.RETURNED, tMs, weightG, thresholdG, waterBeforeG = candidate.waterBeforeG)
       liftCandidate = null
       referenceWindow.clear()
+      recentReadings.clear()
       suppressPours = true
       storeDisturbed(tMs, waterG, flowGps)
       return true
@@ -483,8 +493,21 @@ class BrewSession(
     liftCandidate = null
     referenceG = mean
     referenceWindow.clear()
+    recentReadings.clear()
     storeDisturbed(tMs, waterG, flowGps)
     return true
+  }
+
+  /** La referencia de la caída: la mayor entre la última ventana estable y las lecturas de los últimos `liftStableMs`. */
+  private fun dropReference(tMs: Long): Double? {
+    while (recentReadings.isNotEmpty() && recentReadings.first().tMs < tMs - config.liftStableMs) recentReadings.removeFirst()
+    val peak = recentReadings.maxOfOrNull { it.weightG }
+    val reference = referenceG
+    return when {
+      peak == null -> reference
+      reference == null -> peak
+      else -> maxOf(reference, peak)
+    }
   }
 
   /** Una lectura de la caída: va a la curva como hueco, sin abrir vertidos ni contar para la estabilidad. */

@@ -117,7 +117,9 @@ y `dripperSkipped: Boolean`. `PrepConfig` añade `minDripperG = 10.0`.
 Regla, con `X = dripperG + (dosis ?: 0)`:
 
 1. **Caída:** una lectura válida que cae al menos `liftDropShare` (70 %) de `X` por debajo de la
-   última lectura estable de la sesión. Su instante es `liftStartMs`.
+   última lectura estable de la sesión o del máximo de las lecturas de los últimos `liftStableMs`
+   (un levantamiento justo tras verter, antes de que la referencia estable se actualice). Su
+   instante es `liftStartMs`.
 2. **Estable:** durante `liftStableMs` (2 s) las lecturas varían como mucho `liftToleranceG`
    (0,3 g).
 3. **Bebida válida:** `bebida = lectura estable + tareOffsetG` (0 sin segunda tara). Debe cumplir
@@ -135,9 +137,11 @@ Las lecturas posteriores a la caída no abren vertidos ni cuentan para la estabi
 
 ### 3.4 Fin por inactividad
 
-Con `dripperG != null`, `BrewSession.onTick` no termina por inactividad. La sesión solo acaba al
-levantar el gotero, con «Terminar», al pausar o reiniciar el temporizador, al desconectarse o a la
-duración máxima (`maxDurationMs`, 15 min). Sin gotero capturado, la inactividad funciona como hoy
+Con `dripperG != null`, la inactividad normal no termina la sesión: acaba al levantar el gotero,
+con «Terminar», al pausar o reiniciar el temporizador, al desconectarse o a la duración máxima
+(`maxDurationMs`, 15 min). Como respaldo si no se detecta el levantamiento, la inactividad la
+termina tras `dripperInactivityMs` (5 min, o `autoFinishSeconds` si es mayor) sin verter, con
+`INACTIVITY` y `beverageG = null`. Sin gotero capturado, la inactividad funciona como hoy
 (`autoFinishSeconds` de `BrewSettings`).
 
 ### 3.5 Modelo de datos
@@ -196,7 +200,7 @@ la DOT.
 4. Añade el café y `PrepFlow` captura la dosis como el aumento de peso (paso 3). La
    `BrewSession` queda armada con `dripperG` y la dosis.
 5. Vierte. La sesión empieza sola o con «Empezar timer», como hoy.
-6. Termina de verter y espera el drawdown. La inactividad no termina la sesión.
+6. Termina de verter y espera el drawdown. La inactividad normal no termina la sesión.
 7. Levanta el gotero. Pasados 2 s estables, la sesión termina con `DRIPPER_LIFTED`, tiempo total
    = el instante de la caída y bebida = la lectura estable.
 8. El resumen muestra la bebida y al guardar, `BrewEntity.beverageG` la conserva.
@@ -236,8 +240,8 @@ la DOT.
       estable.
 - [ ] Una caída que se revierte antes de 2 s, o cuya bebida es ≤ 0 o mayor que el agua vertida, no
       termina la sesión.
-- [ ] Con el gotero capturado, la sesión no termina por inactividad. Sin el gotero capturado, la
-      inactividad se comporta como hoy.
+- [ ] Con el gotero capturado, la sesión solo termina por inactividad tras 5 min sin verter
+      (respaldo). Sin el gotero capturado, la inactividad se comporta como hoy.
 - [ ] Con una segunda tara notificada, `beverageG = lectura + tareOffsetG`, también si la tara
       llega antes del café o durante el vertido.
 - [ ] `beverageG` se guarda en `BrewEntity` (migración 8 → 9 probada), sale en el resumen y en el
