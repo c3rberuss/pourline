@@ -6,6 +6,7 @@ import dev.josueamaya.pourline.ui.theme.AntColorRole
 import dev.josueamaya.pourline.ui.theme.AntColors
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.GuideState
+import dev.josueamaya.pourline.brew.ShotResult
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.brew.TargetStage
 import dev.josueamaya.pourline.recipe.StageType
@@ -110,3 +111,11 @@ fun formatFirstDrops(ms: Long): String = String.format(Locale.ROOT, "%d s", (ms 
 /** El rendimiento de un espresso en gramos con un decimal; "—" si está vacío (`<= 0`, un shot sin báscula sin rendimiento). */
 fun espressoYieldText(totalWaterG: Double): String =
   if (totalWaterG <= 0.0) "—" else String.format(Locale.getDefault(), "%.1f", totalWaterG)
+
+/** El texto de cada resultado del tiempo del shot frente al rango objetivo. */
+@StringRes
+fun ShotResult.textRes(): Int = when (this) {
+  ShotResult.IN_RANGE -> R.string.espresso_shot_in_range
+  ShotResult.SHORT -> R.string.espresso_shot_short
+  ShotResult.LONG -> R.string.espresso_shot_long
+}

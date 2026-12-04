@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -116,6 +117,7 @@ import dev.josueamaya.pourline.ui.theme.AntTheme
 import dev.josueamaya.pourline.ui.tour.TourHost
 import dev.josueamaya.pourline.ui.tour.tourAnchor
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 private const val PREP_STEPS = 4
 internal val MaxDial = 260.dp
@@ -213,19 +215,34 @@ fun SessionScreen(
             val saved = ui.savedBrew as? SavedBrew.Saved
             val record by remember(saved?.id) { saved?.let { brews.observe(it.id) } ?: flowOf(null) }
               .collectAsStateWithLifecycle(null)
-            val shareData = summaryShareData(ui, phase.summary, record?.entity?.rating, record?.entity?.notes, record?.entity)
-            SessionSummary(
-              ui = ui,
-              summary = phase.summary,
-              record = record,
-              mode = mode,
-              onAddDetails = onAddDetails,
-              onShare = { launcher.share(ShareTarget.Summary, ShareContent.Brew(shareData)) },
-              onDone = {
-                session.endSession()
-                onDone()
-              },
-            )
+            val done = {
+              session.endSession()
+              onDone()
+            }
+            if (ui.espresso != null) {
+              // Un espresso tiene su propio resumen, sin compartir (D40).
+              val scope = rememberCoroutineScope()
+              EspressoSummary(
+                ui = ui,
+                summary = phase.summary,
+                record = record,
+                mode = mode,
+                onAddDetails = onAddDetails,
+                onSave = { preinfusionS, yieldG -> saved?.let { scope.launch { brews.updateEspressoSummary(it.id, preinfusionS, yieldG) } } },
+                onDone = done,
+              )
+            } else {
+              val shareData = summaryShareData(ui, phase.summary, record?.entity?.rating, record?.entity?.notes, record?.entity)
+              SessionSummary(
+                ui = ui,
+                summary = phase.summary,
+                record = record,
+                mode = mode,
+                onAddDetails = onAddDetails,
+                onShare = { launcher.share(ShareTarget.Summary, ShareContent.Brew(shareData)) },
+                onDone = done,
+              )
+            }
           }
           // La sesión de espresso tiene sus propios paneles, con y sin báscula (D37).
           ui.espresso != null -> EspressoPanel(ui, phase, mode, session)

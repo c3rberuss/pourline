@@ -209,7 +209,7 @@ private fun ExpertSummary(ui: ScaleUiState, summary: BrewSummary, mode: Experien
 }
 
 @Composable
-private fun SaveBanner(saved: SavedBrew?) {
+internal fun SaveBanner(saved: SavedBrew?) {
   when (saved) {
     SavedBrew.Saving -> AntAlert(message = stringResource(R.string.summary_saving), modifier = Modifier.testTag("summary_save_state"))
     is SavedBrew.Saved ->
