@@ -2,12 +2,13 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado, pendiente de plan (2026-12-04) |
+| Estado | Aprobado, plan aprobado (2026-12-04), en implementación |
 | Fecha | 2026-12-04 |
 | Rama | `feat/espresso` (desde `develop` 4c7620f) |
 | Deriva de | Mejora 8 de la lista acordada tras comparar con la app oficial `com.timemore.blackmirror` |
 | Módulos afectados | `:app`: `brew` (`EspressoSession` nueva, `BrewModels`), `session` (`ScaleSessionManager`, `TimedSession`), `recipe` (`Recipe`, `RecipeEntities`, `RecipeValidator`, `recipe/share`), `history` (entidad, migración), `backup`, `settings` (`BrewSettings`), `ui/prepare` (`FreeBrewInput`), `ui/session`, `ui/scale` (gráfica), `ui/recipes`, `ui/history` |
 | Specs relacionados | [SPEC-001](spec-grafica-vertido.md) (gráfica de vertido), [SPEC-002](spec-historial.md) (historial y comparación), [SPEC-005](spec-navegacion-modos.md) (modos Básico y Experto), [SPEC-007](spec-sin-bascula.md) (preparar sin báscula), [SPEC-011](spec-exportar-datos.md) (copia de seguridad), [SPEC-014](spec-ratio-rendimiento.md) (también sube la versión de la base de datos) |
+| Revisión 1 | 2026-12-04. Recoge las respuestas del usuario a las preguntas del plan ([`plan-espresso.md`](plan-espresso.md), P1 a P7) y las correcciones que salieron al recorrer el código: las recetas con método Espresso y pasos que ya existen se tratan como espresso; la migración se prueba solo en la JVM; sin báscula, el rendimiento vacío se guarda como 0; la regla del rendimiento con la taza retirada (`CUP_REMOVED`); un QR antiguo con método Espresso y pasos se rechaza; «Guardar como receta» se oculta en los espressos; la entrada libre de espresso no se guarda (18 g al empezar); «Primeras gotas» sin báscula solo en Experto; la preinfusión va de 0 a 60 s. Cambia §1, §3.3, §3.4, §3.5, §3.6, §3.8, §4, §5 y §6 |
 
 ## 1. Resumen y Contexto
 
@@ -59,7 +60,7 @@
   - Presión, máquina y cesta.
   - TDS y EY.
   - Simular un shot en la báscula simulada (`sim/`).
-  - Tests instrumentados.
+  - Tests instrumentados, también para la migración de Room, que se prueba solo en la JVM (§5).
 
 ## 2. Historias de Usuario y Casos de Uso
 
@@ -129,12 +130,17 @@ Clase nueva en `brew/`. Reutiliza `BrewSample`, `FinishedBrew` y el códec de cu
 | Motivo | Regla | Tiempo del shot | Rendimiento |
 |---|---|---|---|
 | `FLOW_STOPPED` (nuevo) | En `Extracting`, el peso varía menos de `stableToleranceG` (0,2 g) durante `stableWindowMs` (3 s) | Último instante con flujo ≥ `flowThresholdGps` (0,3 g/s) | Peso estable final (incluye el goteo) |
-| Taza retirada | Caída brusca del peso por debajo de la línea base, en `Extracting` | Instante de la caída | Último peso estable antes de la caída; `interrupted = true` |
+| `CUP_REMOVED` (nuevo) | En `Extracting`, el peso cae más de `cupRemovedMarginG` (1 g) por debajo de la línea base y sigue ahí durante `cupRemovedConfirmMs` (200 ms) | Instante de la primera lectura bajo la línea base | La última lectura antes de manipular la taza (ver debajo); `interrupted = true` |
 | `MAX_DURATION` | `maxDurationMs` (120 s) desde `t0` | 120 s | Último peso válido |
 | `MANUAL` | Botón Terminar | Instante de la pulsación | Último peso válido |
 | `DISCONNECTED` | Desconexión de la báscula | Como hoy | Último peso válido |
 
-El motivo del fin por taza retirada reutiliza o añade un `FinishReason`; lo decide el plan.
+La taza retirada tiene un `FinishReason` propio, `CUP_REMOVED`, que deja el shot interrumpido. Mientras cae café el
+peso nunca está estable, así que el rendimiento no es un «peso estable»: desde la primera lectura bajo la línea base se
+recorre hacia atrás mientras el salto entre una lectura y la anterior supere `handlingStepG` (1 g), y se toma la
+primera lectura tranquila, la última antes de que la mano toque la taza. Un espresso no sube más de unos 0,4 g cada
+100 ms, así que un salto mayor es la mano, tanto al apretar la taza como al levantarla. Si no hay ninguna lectura
+tranquila en los 2 s anteriores, se toma la última lectura válida antes de la caída.
 
 **Valores:** todos los umbrales viven en `EspressoConfig` (equivalente a `BrewConfig`) y se
 calibrarán con la DOT:
@@ -148,6 +154,9 @@ calibrarán con la DOT:
 | `stableWindowMs` | 3 000 ms |
 | `noDropTimeoutMs` | 60 000 ms |
 | `maxDurationMs` | 120 000 ms |
+| `cupRemovedMarginG` | 1,0 g |
+| `cupRemovedConfirmMs` | 200 ms |
+| `handlingStepG` | 1,0 g |
 
 **Aviso del objetivo:** con rendimiento objetivo, cuando el peso alcanza `objetivo − N` suena el
 aviso de cambio de paso que ya existe (sonido o vibración, `StageNotifier`). Suena una sola vez por
@@ -157,9 +166,11 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
 ### 3.4 Sin báscula (variante de `TimedSession`)
 
 - Botones: Iniciar (al activar la bomba), «Primeras gotas» (opcional, una vez) y Terminar.
+  «Primeras gotas» solo aparece en modo Experto (§3.8).
 - Sin gráfica ni muestras.
 - Al terminar se pide el rendimiento. Si se deja vacío, se usa el de la receta; sin receta ni
-  valor, el rendimiento queda vacío.
+  valor, el rendimiento queda vacío. Como `totalWaterG` no admite `null`, un rendimiento vacío se
+  guarda como `0` con el ratio vacío (`finalRatio = null`), y la interfaz lo muestra como «—».
 - Solo termina con `MANUAL` o `MAX_DURATION`, como hoy.
 - Se guarda con `scaleless = true`, igual que SPEC-007.
 
@@ -181,13 +192,20 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   tiempo mínimo y máximo, molienda, temperatura, notas) en lugar de la lista de tramos. Cambiar el
   método de una receta con tramos a Espresso (o al revés) debe avisar de que se pierden los datos
   del otro formato.
+- Recetas con método Espresso y pasos que ya existen (creadas con el editor antes de este spec, o
+  importadas de una copia de seguridad o de un QR antiguo): se usan como espresso, con el último
+  vertido como rendimiento y sin rango de tiempo. El editor las abre en el formulario de espresso,
+  con el rendimiento ya escrito y un aviso, y quita los pasos al guardar.
 - Compartir: el QR (`RecipeShareBinary`) no admite recetas de espresso. La opción de compartir
-  queda oculta o deshabilitada para ellas.
-- Repetir una preparación como receta (`RecipeFromBrew`): ver §6.
+  queda oculta para ellas. Un QR antiguo con método Espresso y pasos se rechaza al importarlo,
+  porque no pasa `RecipeValidator`.
+- Guardar una preparación como receta (`RecipeFromBrew`): la opción «Guardar como receta» se
+  oculta en los espressos.
 
 ### 3.6 Historial y datos
 
-- `FinishReason.FLOW_STOPPED`, con su texto en el resumen y en el historial.
+- `FinishReason.FLOW_STOPPED` y `FinishReason.CUP_REMOVED`, con su texto en el resumen y en el
+  historial.
 - `BrewEntity` añade columnas que pueden ser `null`:
   - `firstDropMs: Long?`: tiempo desde `t0` hasta las primeras gotas.
   - `preinfusionS: Int?`: segundos de preinfusión configurados en la máquina, escritos a mano.
@@ -196,7 +214,7 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
 - El rendimiento del shot se guarda donde hoy se guarda el agua total (`totalWaterG` del resumen),
   y el ratio final se calcula igual (`rendimiento / dosis`).
 - `BrewDetails` añade `preinfusionS`, editable en el formulario (`BrewEditForm`) y en el resumen de
-  la sesión.
+  la sesión. Son segundos enteros de 0 a 60, y solo se guardan en un espresso.
 - Migración de Room: una sola migración para las columnas de `brews` y de `recipes`. El número de
   versión depende de si SPEC-014 (que también sube de la 8 a la 9) se fusiona antes; lo fija el
   plan.
@@ -217,6 +235,8 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   - La entrada libre (`FreeBrewInput`) añade el selector «Filtrado / Espresso».
   - Con Espresso pide dosis, rendimiento objetivo (opcional) y rango de tiempo (opcional), sin el
     límite de ratio 10–20.
+  - La elección «Filtrado / Espresso» y los campos del espresso se recuerdan solo mientras la app
+    está abierta; no se guardan en los ajustes ni en la copia. La dosis empieza en 18 g.
   - Las recetas de espresso aparecen en el selector de referencia como las demás.
 - **Sesión (panel de espresso nuevo en `SessionScreen`):**
   - Paso previo: «Pon la taza y tara».
@@ -233,7 +253,7 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   resumen.
 - **Modo Básico:** solo dosis, rendimiento, ratio y tiempo, en la sesión, el resumen y el detalle.
   La gráfica de flujo, las primeras gotas y la preinfusión solo se ven en Experto (nuevas entradas
-  de `ExpertFeature`).
+  de `ExpertFeature`). Sin báscula, el botón «Primeras gotas» tampoco aparece en Básico.
 - **Ajustes:** el aviso del espresso («Avisar N g antes del objetivo»).
 - Todos los textos nuevos en español e inglés.
 
@@ -252,7 +272,8 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
 ## 4. Casos Límite y Manejo de Errores
 
 - Iniciar sin gotas en 60 s → se cancela sin guardar y se vuelve a Preparar con un aviso.
-- Taza retirada antes del fin → termina, guarda el último peso estable y marca `interrupted`.
+- Taza retirada antes del fin → termina con `CUP_REMOVED`, guarda la última lectura antes de
+  manipular la taza (§3.3) y marca `interrupted`.
 - La taza se golpea o tiembla (picos breves) → no cuentan como primeras gotas si el peso no sigue
   subiendo 1 s, ni como taza retirada si no cae por debajo de la línea base.
 - Goteo lento tras parar la bomba → retrasa el fin hasta que el peso quede estable 3 s; el tiempo
@@ -263,9 +284,13 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   resultado «En rango / Corto / Largo».
 - Unidad de la báscula en onzas → se muestra en la unidad de la báscula y se guarda como hoy; los
   umbrales de `EspressoConfig` se aplican en gramos.
-- Receta de espresso importada de una copia sin `yieldG` → no puede existir (las copias antiguas no
-  tienen recetas de espresso).
-- Sin báscula y sin rendimiento escrito ni receta → el shot se guarda con el rendimiento vacío.
+- Receta con método Espresso y pasos, sin `yieldG` (creada antes de este spec, o de una copia
+  antigua) → sí puede existir: se usa como espresso con el último vertido como rendimiento, y el
+  editor quita los pasos al guardar (§3.5).
+- QR antiguo de una receta con método Espresso y pasos → se rechaza al importarlo como receta no
+  válida.
+- Sin báscula y sin rendimiento escrito ni receta → el shot se guarda con rendimiento `0` y sin
+  ratio, y se muestra «—».
 - Un espresso antiguo (guardado antes de este spec, con `method = ESPRESSO` editado a mano) → se
   muestra con las columnas nuevas vacías.
 
@@ -276,12 +301,13 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
       `firstDropMs = 0`.
 - [ ] El shot termina solo con `FLOW_STOPPED` tras 3 s de peso estable.
 - [ ] Sin gotas en 60 s tras Iniciar, el shot se cancela y no aparece en el historial.
-- [ ] Al retirar la taza, el shot termina, guarda el último peso estable y queda interrumpido.
+- [ ] Al retirar la taza, el shot termina con `CUP_REMOVED`, guarda la última lectura antes de
+      manipular la taza y queda interrumpido.
 - [ ] El aviso suena una vez al llegar a `objetivo − N`, con `N` configurable de 0 a 5 g.
 - [ ] La gráfica en vivo y la del detalle muestran la línea del rendimiento, la franja del tiempo y
       la marca de primeras gotas.
 - [ ] Las recetas de espresso se crean, editan y validan con las reglas de §3.5, y no se pueden
-      compartir por QR.
+      compartir por QR. Una receta antigua con método Espresso y pasos se abre como espresso.
 - [ ] La comparación de un espresso solo ofrece otros espressos.
 - [ ] En Básico solo se ven dosis, rendimiento, ratio y tiempo.
 - [ ] El espresso sin báscula registra el tiempo, las primeras gotas opcionales y el rendimiento
@@ -292,7 +318,8 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
       `FLOW_STOPPED`, taza retirada, cancelación a los 60 s, `MAX_DURATION` y el aviso con varios
       `N`.
 - [ ] Tests JVM de datos: `RecipeValidator` de espresso, la migración de Room y la copia de
-      seguridad (ida y vuelta, y copia antigua).
+      seguridad (ida y vuelta, y copia antigua). La migración se prueba solo en la JVM: su SQL se
+      aplica a los esquemas que exporta Room y se compara con el nuevo, sin tests instrumentados.
 - [ ] Solo se ejecutan los tests del spec, y lint/detekt quedan limpios.
 - [ ] Prueba manual con la DOT: en 5 shots reales, el rendimiento guardado coincide ±0,5 g con
       pesar la taza, y el shot termina como mucho 3 s después de que deje de caer café.
@@ -301,11 +328,10 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
 
 - Los umbrales de `EspressoConfig` son un punto de partida y se calibrarán con la DOT.
 - Sin un shot simulado, la única verificación de punta a punta es la DOT real.
-- `RecipeFromBrew` (guardar una preparación como receta) con un espresso: ¿crea una receta de
-  espresso con la dosis, el rendimiento y un rango alrededor del tiempo real, o se oculta la opción
-  para los espressos?
-- El `FinishReason` de la taza retirada: uno nuevo (`CUP_REMOVED`) o reutilizar uno existente con
-  `interrupted = true`.
+- ~~`RecipeFromBrew` (guardar una preparación como receta) con un espresso: ¿crea una receta de
+  espresso o se oculta la opción?~~ Resuelta (revisión 1): se oculta en los espressos (§3.5).
+- ~~El `FinishReason` de la taza retirada: uno nuevo o uno existente con `interrupted = true`.~~
+  Resuelta (revisión 1): uno nuevo, `CUP_REMOVED` (§3.3).
 
 ## 7. Alternativas descartadas
 
