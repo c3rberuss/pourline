@@ -359,6 +359,53 @@ class ScaleSessionManagerEspressoTest {
     assertEquals(EspressoTarget(36.0, 25, 30), ui.espresso!!.target)
   }
 
+  // --- Sin báscula (SPEC-015, revisión 2): un espresso no se abre ---
+
+  @Test
+  fun `the free espresso input never opens without the scale`() {
+    manager.startScalelessSession(freePlan)
+
+    assertFalse(ui.hasSession)
+    assertFalse(ui.scaleless)
+    assertNull(ui.espresso)
+    assertTrue(saver.calls.isEmpty())
+  }
+
+  @Test
+  fun `an espresso reference never opens without the scale`() {
+    // Una receta de espresso elegida, aunque el plan sea de filtrado.
+    selectEspressoRecipe()
+    manager.startScalelessSession(BrewPlan(doseG = 15.0, ratio = 16.0))
+    assertFalse(ui.hasSession)
+    assertFalse(ui.scaleless)
+    assertNull(ui.espresso)
+
+    // Y un espresso del historial como referencia.
+    val record = brewRecord(id = 3, doseG = 18.0)
+    targets.putBrew(
+      3,
+      record.copy(entity = record.entity.copy(method = BrewMethod.ESPRESSO, totalWaterG = 36.0, targetTimeMinS = 25, targetTimeMaxS = 30)),
+    )
+    references.setReference(ReferenceKey.Brew(3))
+    manager.startScalelessSession(BrewPlan(doseG = 18.0, ratio = 2.0))
+    assertFalse(ui.hasSession)
+    assertFalse(ui.scaleless)
+    assertNull(ui.espresso)
+    assertTrue(saver.calls.isEmpty())
+  }
+
+  @Test
+  fun `a filter recipe opens without the scale even with the free espresso input`() {
+    targets.putRecipe(1, v60Classic())
+    references.setReference(ReferenceKey.Recipe(1))
+
+    manager.startScalelessSession(freePlan)
+
+    assertTrue(ui.hasSession)
+    assertTrue(ui.scaleless)
+    assertNull(ui.espresso)
+  }
+
   @Test
   fun `done with a finished shot closes the session and clears the dose`() {
     manager.openEspressoSession(freePlan)
@@ -399,103 +446,5 @@ class ScaleSessionManagerEspressoTest {
     assertNull(ui.espresso)
     assertNull(ui.cancelledShot)
     assertTrue(saver.calls.isEmpty())
-  }
-
-  // --- Sin báscula (F7) ---
-
-  @Test
-  fun `a scaleless shot records time, optional first drops and the planned yield`() {
-    countdown.value = 3
-    manager.startScalelessSession(freePlan)
-    assertTrue(ui.scaleless)
-    assertEquals(EspressoPhase.ARMED, ui.espresso!!.phase)
-    assertEquals(36.0, ui.targetWaterG!!, 1e-9)
-    // Antes de Iniciar no hay primeras gotas que anotar.
-    manager.markFirstDrops()
-    assertNull(ui.espresso!!.firstDropMs)
-
-    manager.scalelessStartTimer()
-    assertNull(ui.countdownS)
-    assertEquals(EspressoPhase.PUMPING, ui.espresso!!.phase)
-    advanceSeconds(8)
-    manager.markFirstDrops()
-    val drops = ui.espresso!!.firstDropMs!!
-    assertEquals(8_000L, drops)
-    assertEquals(EspressoPhase.EXTRACTING, ui.espresso!!.phase)
-
-    // Solo se anota una vez.
-    advanceSeconds(5)
-    manager.markFirstDrops()
-    assertEquals(drops, ui.espresso!!.firstDropMs)
-
-    advanceSeconds(15)
-    manager.finishBrew()
-
-    val call = saver.calls.single()
-    assertTrue(call.context.scaleless)
-    assertEquals(BrewMethod.ESPRESSO, call.context.details!!.method)
-    assertEquals(EspressoTarget(36.0, null, null), call.context.espresso)
-    assertEquals(drops, call.brew.firstDropMs)
-    assertEquals(28_000L, call.brew.summary.totalTimeMs)
-    assertEquals(36.0, call.brew.summary.totalWaterG, 1e-9)
-    assertEquals(2.0, call.brew.summary.finalRatio!!, 1e-9)
-    assertEquals(18.0, call.brew.doseG!!, 1e-9)
-    assertNull(call.context.target)
-    assertTrue(notifier.countdown.isEmpty())
-  }
-
-  @Test
-  fun `a scaleless shot without yield is saved empty`() {
-    manager.startScalelessSession(BrewPlan(doseG = 18.0, ratio = 0.0, espresso = EspressoTarget(null, null, null)))
-    assertNull(ui.targetWaterG)
-    manager.scalelessStartTimer()
-    advanceSeconds(25)
-    manager.finishBrew()
-
-    val call = saver.calls.single()
-    assertEquals(0.0, call.brew.summary.totalWaterG, 0.0)
-    assertNull(call.brew.summary.finalRatio)
-    assertNull(call.brew.firstDropMs)
-  }
-
-  @Test
-  fun `a scaleless espresso recipe shot keeps its range and has no curve`() {
-    selectEspressoRecipe()
-    manager.startScalelessSession(BrewPlan(doseG = 18.0, ratio = 2.0))
-    manager.scalelessStartTimer()
-    advanceSeconds(27)
-    manager.finishBrew()
-
-    val call = saver.calls.single()
-    assertEquals(EspressoTarget(36.0, 25, 30), call.context.espresso)
-    assertNull(call.context.target!!.curve)
-    assertNull(call.context.target!!.fit)
-    assertEquals(36.0, call.brew.summary.totalWaterG, 1e-9)
-    assertNull(ui.guide)
-  }
-
-  @Test
-  fun `a scaleless shot ends at 120 s`() {
-    manager.startScalelessSession(freePlan)
-    manager.scalelessStartTimer()
-
-    advanceSeconds(125)
-
-    val call = saver.calls.single()
-    assertEquals(FinishReason.MAX_DURATION, call.brew.summary.reason)
-    assertEquals(120_000L, call.brew.summary.totalTimeMs)
-  }
-
-  @Test
-  fun `first drops are ignored in a filter session without a scale`() {
-    targets.putRecipe(1, v60Classic())
-    references.setReference(ReferenceKey.Recipe(1))
-    manager.startScalelessSession(BrewPlan(doseG = 15.0, ratio = 16.0))
-    manager.scalelessStartTimer()
-    advanceSeconds(3)
-
-    manager.markFirstDrops()
-
-    assertNull(ui.espresso)
   }
 }

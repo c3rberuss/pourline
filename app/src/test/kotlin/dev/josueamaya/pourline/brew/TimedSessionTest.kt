@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.Assert.assertFalse
 
 /** La sesión cronometrada sin báscula (SPEC-007 §3.2). */
 class TimedSessionTest {
@@ -169,103 +168,5 @@ class TimedSessionTest {
     listOf(FinishReason.INACTIVITY, FinishReason.TIMER_PAUSED, FinishReason.TIMER_RESET, FinishReason.DISCONNECTED).forEach {
       assertThrows(IllegalArgumentException::class.java) { session.finish(1_000, it) }
     }
-  }
-
-  private fun espressoArmed(waterG: Double = 36.0) =
-    TimedSession().also { it.arm(PlannedAmounts(doseG = 18.0, waterG = waterG), espresso = true) }
-
-  @Test
-  fun `an espresso shot ends at 120 s`() {
-    val session = espressoArmed()
-    session.start(1_000)
-
-    assertTrue(session.tick(1_000 + 119_999).isEmpty())
-    val brew = session.finishedBrew(session.tick(1_000 + 120_000))
-
-    assertEquals(FinishReason.MAX_DURATION, brew.summary.reason)
-    assertEquals(120_000L, brew.summary.totalTimeMs)
-    assertEquals(36.0, brew.summary.totalWaterG, 1e-9)
-    assertEquals(2.0, brew.summary.finalRatio!!, 1e-9)
-
-    // Un terminado a mano pasado el tope también se recorta a 120 s.
-    val late = espressoArmed()
-    late.start(0)
-    assertEquals(120_000L, late.finishedBrew(late.finish(500_000)).summary.totalTimeMs)
-  }
-
-  @Test
-  fun `first drops are stored once and only while active`() {
-    val session = espressoArmed()
-
-    assertFalse(session.firstDrop(500))
-    assertNull(session.firstDropMs)
-
-    session.start(1_000)
-    assertTrue(session.firstDrop(8_000))
-    assertEquals(7_000L, session.firstDropMs)
-    assertFalse(session.firstDrop(9_000))
-    assertEquals(7_000L, session.firstDropMs)
-    // No cambia el estado publicado.
-    assertEquals(BrewPhase.Active(pouring = false), session.state.phase)
-
-    session.finish(30_000)
-    assertFalse(session.firstDrop(31_000))
-    assertEquals(7_000L, session.firstDropMs)
-  }
-
-  @Test
-  fun `the finished shot carries the first drops`() {
-    val session = espressoArmed()
-    session.start(1_000)
-    session.firstDrop(8_500)
-
-    val brew = session.finishedBrew(session.finish(31_000))
-
-    assertEquals(7_500L, brew.firstDropMs)
-    assertEquals(30_000L, brew.summary.totalTimeMs)
-
-    // Sin marcar las primeras gotas no hay dato.
-    val without = espressoArmed()
-    without.start(0)
-    assertNull(without.finishedBrew(without.finish(25_000)).firstDropMs)
-  }
-
-  @Test
-  fun `an empty yield gives no ratio`() {
-    val session = espressoArmed(waterG = 0.0)
-    session.start(0)
-
-    val brew = session.finishedBrew(session.finish(28_000))
-
-    assertEquals(0.0, brew.summary.totalWaterG, 0.0)
-    assertNull(brew.summary.finalRatio)
-    assertNull(PlannedAmounts(18.0, 0.0).ratio)
-    assertEquals(2.0, PlannedAmounts(18.0, 36.0).ratio!!, 1e-9)
-  }
-
-  @Test
-  fun `a filter session keeps its 900 s limit and has no first drops`() {
-    val session = armed()
-    session.start(0)
-
-    assertFalse(session.firstDrop(5_000))
-    assertNull(session.firstDropMs)
-    assertTrue(session.tick(899_999).isEmpty())
-    val brew = session.finishedBrew(session.tick(900_000))
-    assertEquals(900_000L, brew.summary.totalTimeMs)
-    assertNull(brew.firstDropMs)
-  }
-
-  @Test
-  fun `discard and arm again forget the first drops`() {
-    val session = espressoArmed()
-    session.start(0)
-    session.firstDrop(7_000)
-
-    session.discard()
-    assertNull(session.firstDropMs)
-    session.arm(PlannedAmounts(18.0, 36.0), espresso = true)
-    session.start(0)
-    assertNull(session.finishedBrew(session.finish(25_000)).firstDropMs)
   }
 }
