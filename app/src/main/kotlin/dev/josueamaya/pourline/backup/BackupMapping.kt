@@ -72,6 +72,7 @@ internal fun SettingsSnapshot.toDto(): SettingsDto = SettingsDto(
   stageSound = stageSound,
   defaultGrinderId = defaultGrinderId,
   grinderCatalogVersion = grinderCatalogVersion,
+  espressoAlertOffsetG = espressoAlertOffsetG,
 )
 
 internal fun SettingsDto.toSnapshot(): SettingsSnapshot = SettingsSnapshot(
@@ -93,6 +94,7 @@ internal fun SettingsDto.toSnapshot(): SettingsSnapshot = SettingsSnapshot(
   stageSound = stageSound,
   defaultGrinderId = defaultGrinderId,
   grinderCatalogVersion = grinderCatalogVersion,
+  espressoAlertOffsetG = espressoAlertOffsetG,
 )
 
 /** Los recuentos del §3.1; [presentPhotos] son las fotos principales distintas que van en el archivo. */
@@ -145,6 +147,11 @@ private fun BrewEntity.toDto() = BrewDto(
   grindValue = grindValue,
   grindLabel = grindLabel,
   scaleless = scaleless,
+  firstDropMs = firstDropMs,
+  preinfusionS = preinfusionS,
+  targetYieldG = targetYieldG,
+  targetTimeMinS = targetTimeMinS,
+  targetTimeMaxS = targetTimeMaxS,
 )
 
 private fun BrewDto.toEntity() = BrewEntity(
@@ -187,6 +194,11 @@ private fun BrewDto.toEntity() = BrewEntity(
   grindValue = grindValue,
   grindLabel = grindLabel,
   scaleless = scaleless,
+  firstDropMs = firstDropMs,
+  preinfusionS = preinfusionS,
+  targetYieldG = targetYieldG,
+  targetTimeMinS = targetTimeMinS,
+  targetTimeMaxS = targetTimeMaxS,
 )
 
 private fun RecipeEntity.toDto() = RecipeDto(
@@ -206,6 +218,9 @@ private fun RecipeEntity.toDto() = RecipeDto(
   grinderId = grinderId,
   grindValue = grindValue,
   grindLabel = grindLabel,
+  yieldG = yieldG,
+  shotTimeMinS = shotTimeMinS,
+  shotTimeMaxS = shotTimeMaxS,
 )
 
 private fun RecipeDto.toEntity() = RecipeEntity(
@@ -225,6 +240,9 @@ private fun RecipeDto.toEntity() = RecipeEntity(
   grinderId = grinderId,
   grindValue = grindValue,
   grindLabel = grindLabel,
+  yieldG = yieldG,
+  shotTimeMinS = shotTimeMinS,
+  shotTimeMaxS = shotTimeMaxS,
 )
 
 private fun RecipeStageEntity.toDto() = RecipeStageDto(recipeId, position, name, startMs, targetWaterG, durationMs, type.name, instruction)
