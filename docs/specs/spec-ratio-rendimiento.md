@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado, pendiente de plan (2026-12-04) |
+| Estado | Aprobado (2026-12-04), en implementación. Plan [`plan-ratio-rendimiento.md`](plan-ratio-rendimiento.md) |
 | Fecha | 2026-12-04 |
 | Rama | `feat/beverage-yield` (desde `develop` e4c6dba) |
 | Deriva de | Mejora 2 de la lista acordada tras comparar con la app oficial `com.timemore.blackmirror`. Rehace un primer borrador del 2026-11-30 que se perdió sin commitear |
@@ -91,12 +91,15 @@ Flujo con gotero, cuatro pasos:
 
 - **Sin segunda tara:** la `BrewSession` ya resta la línea base (`baselineG`), así que el agua se
   sigue midiendo bien aunque la báscula marque jarra + gotero + café.
-- **El usuario tara igualmente:** si llega una tara durante `DOSE` o `POUR` (con «Tarar» en la
-  app), la sesión anota que hubo una segunda tara. La bebida pasa a ser lectura + gotero + dosis
-  (§3.4).
+- **Segunda tara (solo defensa):** en los pasos 3 y 4 no hay botón «Tarar» y la DOT no tiene
+  botones, así que no se espera una segunda tara. Si una báscula notifica una tara (`Tared`) durante
+  `DOSE`, `POUR` o la sesión, se acumula en `tareOffsetG` la última lectura válida anterior a esa
+  tara. La base de la dosis se corrige igual (`base -= lectura previa a la tara`), y la bebida pasa
+  a ser `lectura + tareOffsetG` (§3.3).
 - **Saltar el paso del gotero:** la sesión sigue como hoy, sin detección de levantamiento.
-- **Granos pesados (`fromBeans`):** queda abierto (§6). Por defecto, la dosis de los granos se
-  mantiene y el paso 3 la recaptura como el aumento de peso, igual que la recaptura actual.
+- **Granos pesados (`fromBeans`):** la dosis de los granos se conserva. El paso 3 la recaptura
+  como el aumento sobre el gotero si la lectura estable está entre el 50 % y el 150 % del objetivo y
+  difiere más de 0,3 g, igual que la recaptura actual. «Saltar» conserva la dosis.
 - **Desconexión durante los pasos:** se vuelve a `TARE` como hoy (`onDisconnected`) y se borra el
   peso del gotero capturado.
 - **Sin gotero en el método:** los pasos siguen siendo los de hoy (`TARE`, `DOSE`,
@@ -107,8 +110,8 @@ y `dripperSkipped: Boolean`. `PrepConfig` añade `minDripperG = 10.0`.
 
 ### 3.3 Detección del levantamiento (`BrewSession`)
 
-`BrewSession` recibe el peso del gotero y si hubo segunda tara, por ejemplo con
-`setDripper(dripperG: Double?)` y `markExtraTare()`, de la misma forma que hoy recibe la dosis con
+`BrewSession` recibe el peso del gotero y el desplazamiento de las taras, por ejemplo con
+`setDripper(dripperG: Double?)` y `addTareOffset(grams: Double)`, de la misma forma que hoy recibe la dosis con
 `setDoseGrams`. Solo detecta el levantamiento en `Kind.ACTIVE` y con `dripperG != null`.
 
 Regla, con `X = dripperG + (dosis ?: 0)`:
@@ -117,7 +120,7 @@ Regla, con `X = dripperG + (dosis ?: 0)`:
    última lectura estable de la sesión. Su instante es `liftStartMs`.
 2. **Estable:** durante `liftStableMs` (2 s) las lecturas varían como mucho `liftToleranceG`
    (0,3 g).
-3. **Bebida válida:** `bebida = lectura estable` (o `lectura + X` con segunda tara). Debe cumplir
+3. **Bebida válida:** `bebida = lectura estable + tareOffsetG` (0 sin segunda tara). Debe cumplir
    `0 < bebida ≤ agua vertida + tolerancia`, donde el agua vertida es el `waterG` de la última
    muestra antes de la caída.
 4. Si se cumple todo, la sesión termina con `FinishReason.DRIPPER_LIFTED` y `totalTimeMs =
@@ -155,6 +158,8 @@ duración máxima (`maxDurationMs`, 15 min). Sin gotero capturado, la inactivida
 - `RecipeShareBinary.methodCodes`: `V60_NEO to 10`. Los códigos 0–9 no cambian.
 - `assets/grinders/catalog.json`: cada molino con rango para `V60` recibe el mismo rango para
   `V60_NEO`.
+- Un molino propio sin rango `V60_NEO` usa el de `V60` como respaldo para la sugerencia de
+  molienda.
 - `catalog/recipes.json`: las 5 recetas NEO pasan a `"method": "V60_NEO"` y sube la `revision`.
   Son `coffee_samurai_v60_neo`, `the_word_v60_neo`, `kawano_v60_neo`, `kasuya_neo_brew` y
   `kurasu_v60_neo`.
@@ -204,8 +209,9 @@ la DOT.
   caída y la sesión sigue.
 - Gotero y jarra levantados juntos, o cualquier caída cuya bebida resulta ≤ 0 g o mayor que el
   agua vertida: no es levantamiento y la sesión sigue.
-- Segunda tara hecha por el usuario: `bebida = lectura + gotero + dosis`. Si además se saltó la
-  dosis, se usa solo el gotero y queda el error del café seco. Ver §6.
+- Segunda tara notificada por la báscula (en cualquier momento: antes del café, con el café o
+  durante el vertido): `bebida = lectura + tareOffsetG`. Es exacta aunque se haya saltado la dosis.
+  Si no hay una lectura válida previa a la tara, `beverageG = null`.
 - Dosis saltada sin segunda tara: la lectura tras levantar sigue siendo la bebida, porque la
   báscula se taró con la jarra sola. El umbral de caída usa solo `dripperG`.
 - Lecturas fuera de rango o negativas durante la caída (`valid = false`): no cuentan para la
@@ -231,13 +237,15 @@ la DOT.
       termina la sesión.
 - [ ] Con el gotero capturado, la sesión no termina por inactividad. Sin el gotero capturado, la
       inactividad se comporta como hoy.
-- [ ] Con una segunda tara, `beverageG = lectura + gotero + dosis`.
+- [ ] Con una segunda tara notificada, `beverageG = lectura + tareOffsetG`, también si la tara
+      llega antes del café o durante el vertido.
 - [ ] `beverageG` se guarda en `BrewEntity` (migración 8 → 9 probada), sale en el resumen y en el
       detalle, y se puede editar o vaciar desde `BrewEditForm`.
 - [ ] La copia de seguridad exporta e importa `beverageG` y `V60_NEO`, y una copia antigua se
       importa con `beverageG = null`.
 - [ ] `BrewMethod.V60_NEO` existe en los selectores, en los filtros, con el código QR 10 y con el
-      rango de molienda copiado de V60. Las 5 recetas NEO del catálogo usan `V60_NEO`.
+      rango de molienda copiado de V60, también como respaldo en los molinos propios. Las 5
+      recetas NEO del catálogo usan `V60_NEO`.
 - [ ] La báscula simulada puede simular el levantamiento.
 - [ ] Tests JVM en verde: `PrepFlow` (pasos con gotero, saltos, recaptura, desconexión),
       `BrewSession` (levantamiento válido, devuelto, inválido, segunda tara, inactividad
@@ -253,11 +261,18 @@ la DOT.
 ## 6. Preguntas abiertas
 
 - Calibrar `liftDropShare` (70 %), `liftStableMs` (2 s) y `liftToleranceG` (0,3 g) con la DOT
-  real. La DOT tiene precisión de 0,1 g y no manda una bandera de peso estable.
-- Con la dosis de los granos pesados (`fromBeans`), confirmar si el paso 3 recaptura la dosis como
-  el aumento de peso del café molido o si se mantiene la de los granos.
-- Con una segunda tara y la dosis saltada, no se conoce el café seco y la bebida sale corta.
-  Decidir si en ese caso `beverageG` queda en `null`.
+  real. La DOT tiene precisión de 0,1 g y no manda una bandera de peso estable. Un log `BrewLift`
+  registra cada evento para calibrarlo.
+
+Resueltas el 2026-12-04 al revisar el plan:
+
+- Granos pesados: se conserva la dosis y el paso 3 la recaptura (§3.2).
+- Segunda tara: se suma el peso previo a cada tara (`tareOffsetG`), así que la dosis saltada ya no
+  deja la bebida corta (§3.3, §4).
+- No se añade «Tarar» en los pasos 3 y 4.
+- El ajuste al objetivo (`BrewFit`) no cambia, aunque el tiempo total incluya ahora el drawdown.
+- La fusión a `develop` se hace justo antes de publicar `v1.0.0-alpha.5`, porque el catálogo se
+  publica desde `develop` y las versiones antiguas pierden las recetas NEO (§3.6).
 
 ## 7. Alternativas descartadas
 
