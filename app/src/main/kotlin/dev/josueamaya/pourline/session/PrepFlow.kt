@@ -81,7 +81,10 @@ data class PrepConfig(
   val stableToleranceG: Double = 0.3,
   val stableMinSamples: Int = 3,
   val minDoseG: Double = 1.0,
-  /** Peso mínimo para que una lectura estable sea el gotero con el filtro (SPEC-014). */
+  /**
+   * Peso mínimo para que una lectura estable sea el gotero con el filtro (SPEC-014). Además debe llegar al 150 % de la
+   * dosis objetivo ([recaptureMaxShare]): así el café no se toma por el gotero si se taró con el gotero puesto.
+   */
   val minDripperG: Double = 10.0,
   val autoCaptureMinShare: Double = 0.5,
   val recaptureMaxShare: Double = 1.5,
@@ -102,11 +105,11 @@ data class PrepConfig(
  *   más de 0,3 g sustituye a la dosis (recaptura), salvo que se saltara la dosis.
  *
  * **Flujo con gotero (SPEC-014):** Tara (con la jarra sola) → Gotero → Dosis → Verter, sin segunda tara. El gotero se
- * captura con una ventana estable de 2 s y al menos [PrepConfig.minDripperG]; la dosis es la lectura menos el peso del
- * gotero (o menos la última lectura si se saltó). Una dosis conocida (granos pesados, o la conservada) se recaptura en el
- * paso 3 como el aumento sobre el gotero. Al pasar a verter emite [PrepEffect.SetDose], [PrepEffect.SetDripper] y
- * [PrepEffect.Arm]. Una tara posterior (solo la notifica una báscula con botón) se acumula en `tareOffsetG` con la lectura
- * previa a ella.
+ * captura con una ventana estable de 2 s y al menos [PrepConfig.minDripperG] (y el 150 % de la dosis objetivo); la
+ * dosis es la lectura menos el peso del gotero (o menos la última lectura si se saltó). Una dosis conocida (granos
+ * pesados, o la conservada) se recaptura en el paso 3 como el aumento sobre el gotero. Al pasar a verter emite
+ * [PrepEffect.SetDose], [PrepEffect.SetDripper] y [PrepEffect.Arm]. Una tara posterior (solo la notifica una báscula con
+ * botón) se acumula en `tareOffsetG` con la lectura previa a ella.
  *
  * @param objectiveDoseG la dosis objetivo: la nominal de la receta o la de Preparar.
  * @param dripperFlow usa el flujo con gotero.
@@ -301,7 +304,9 @@ class PrepFlow(
   // --- Gotero (SPEC-014) ---
 
   private fun stableDripper(grams: Double, nowMs: Long): List<PrepEffect> {
-    val stable = pushReading(grams, nowMs, minG = config.minDripperG, maxG = Double.MAX_VALUE) ?: return emptyList()
+    // Una lectura del tamaño de la dosis es el café sobre un gotero tarado, no el gotero.
+    val minG = maxOf(config.minDripperG, objectiveDoseG * config.recaptureMaxShare)
+    val stable = pushReading(grams, nowMs, minG = minG, maxG = Double.MAX_VALUE) ?: return emptyList()
     return captureDripper(round1(stable))
   }
 

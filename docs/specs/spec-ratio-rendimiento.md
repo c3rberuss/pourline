@@ -85,7 +85,7 @@ Flujo con gotero, cuatro pasos:
 | # | `PrepStep` | Instrucción | Cómo avanza |
 |---|---|---|---|
 | 1 | `TARE` | «Pon la jarra y tara» | Tara confirmada, como hoy (D19 de `PrepFlow`) |
-| 2 | `DRIPPER` (nuevo) | «Pon el gotero con el filtro enjuagado» | Ventana estable de 2 s, como la dosis, con un peso ≥ `minDripperG` (10 g). «Capturar ahora» y «Saltar» |
+| 2 | `DRIPPER` (nuevo) | «Pon el gotero con el filtro enjuagado» | Ventana estable de 2 s, como la dosis, con un peso ≥ `minDripperG` (10 g) y ≥ 150 % de la dosis objetivo (para no tomar el café por el gotero si se taró con el gotero puesto). «Capturar ahora» y «Saltar» |
 | 3 | `DOSE` | «Añade el café molido» | La dosis es la lectura estable **menos** el peso del gotero. Mismas reglas que hoy (mínimo 50 % del objetivo, recaptura, «Saltar (sin dosis)») |
 | 4 | `POUR` | «Empieza a verter» | Sin segunda tara: se arma la `BrewSession` (`PrepEffect.Arm`) al capturar o saltar la dosis |
 
@@ -233,7 +233,8 @@ la DOT.
 
 - [ ] Con un método del alcance, los pasos previos son Tara (jarra) → Gotero → Dosis → Vertido,
       sin segunda tara. Con otro método o sin método, los pasos son los de hoy.
-- [ ] `PrepFlow` captura el gotero con una ventana estable de 2 s y ≥ 10 g, y la dosis como el
+- [ ] `PrepFlow` captura el gotero con una ventana estable de 2 s, ≥ 10 g y ≥ 150 % de la dosis
+      objetivo, y la dosis como el
       aumento sobre el gotero. «Capturar ahora» y «Saltar» funcionan en el paso del gotero.
 - [ ] `BrewSession` termina con `DRIPPER_LIFTED` ante una caída ≥ 70 % de (gotero + dosis) que se
       mantiene estable 2 s. `totalTimeMs` es el instante de la caída y `beverageG` la lectura

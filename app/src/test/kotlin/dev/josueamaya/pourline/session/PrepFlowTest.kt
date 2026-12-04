@@ -464,13 +464,29 @@ class PrepFlowTest {
 
   @Test
   fun `a stable weight under 10 g is not a dripper`() {
-    toDripperStep()
+    dripperFlow(objective = 5.0)
+    flow.start(null)
+    flow.onTared(now)
     hold(9.0, 4_000)
     assertEquals(PrepStep.DRIPPER, step())
     assertNull(flow.state.dripperG)
     hold(10.0, 2_500)
     assertEquals(PrepStep.DOSE, step())
     assertEquals(10.0, flow.state.dripperG!!, 0.0)
+  }
+
+  @Test
+  fun `coffee on a tared dripper is not taken as the dripper`() {
+    // Se taró con la jarra y el gotero puestos: el café marca la dosis, no el gotero.
+    toDripperStep()
+    hold(15.0, 4_000)
+    assertEquals(PrepStep.DRIPPER, step())
+    assertNull(flow.state.dripperG)
+    hold(22.0, 4_000)
+    assertEquals(PrepStep.DRIPPER, step())
+    hold(22.5, 2_500) // el 150 % de la dosis objetivo
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(22.5, flow.state.dripperG!!, 0.0)
   }
 
   @Test
