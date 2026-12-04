@@ -93,4 +93,13 @@ class BrewPlanTest {
     assertEquals(240.0, amounts.waterG, 1e-9)
     assertEquals(16.0, amounts.ratio!!, 1e-9)
   }
+
+  @Test
+  fun `planned amounts without yield have no ratio`() {
+    val empty = plannedAmounts(null, BrewPlan(doseG = 18.0, ratio = 0.0))
+
+    assertEquals(18.0, empty.doseG!!, 1e-9)
+    assertEquals(0.0, empty.waterG, 1e-9)
+    assertNull(empty.ratio)
+  }
 }
