@@ -492,6 +492,19 @@ class BrewEditScreenTest {
   }
 
   @Test
+  fun anEspressoHidesTheBeverageAndSavesItAsNull() {
+    id = seedWithBeverage(238.5)
+    open()
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().assertExists()
+    rule.onNodeWithTag("brew_edit_method").performScrollTo().performClick()
+    rule.onNode(hasText("Espresso") and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+    rule.onAllNodesWithTag("brew_edit_beverage").assertCountEquals(0)
+    saveAndWait()
+    assertEquals(BrewMethod.ESPRESSO, entity().method)
+    assertNull(entity().beverageG)
+  }
+
+  @Test
   fun anInvalidBeverageShowsTheErrorAndDisablesSave() {
     open()
     rule.onAllNodesWithTag("brew_edit_beverage_error").assertCountEquals(0)

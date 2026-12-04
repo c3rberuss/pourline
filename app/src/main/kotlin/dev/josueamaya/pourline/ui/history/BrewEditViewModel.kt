@@ -144,7 +144,11 @@ class BrewEditViewModel(
       // La copia de texto del ajuste se regenera con el molino vivo (D17).
       val grinder = current.grind.liveGrinderId?.let { grinderRepository.get(it) }
       val details = current.toDetails().copy(grind = current.grind.toSetting(grinder, grindTexts)).normalized()
-      val beverageG = if (current.beverage == _initial.value.beverage) storedBeverageG else current.beverageG()
+      val beverageG = when {
+        current.isEspresso -> null
+        current.beverage == _initial.value.beverage -> storedBeverageG
+        else -> current.beverageG()
+      }
       repository.updateEdit(id, details, amounts, beverageG)
       if (current.coffee.needsLinkWrite(initialChoice)) repository.setCoffee(id, current.coffee.linkedId)
       _status.value = BrewEditStatus.Saved

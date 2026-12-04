@@ -219,16 +219,19 @@ fun BrewEditScreen(
           }
         }
       }
-      Field(stringResource(R.string.brew_edit_beverage)) {
-        AntInput(
-          value = form.beverage,
-          onValueChange = { v -> viewModel.update { it.copy(beverage = v) } },
-          modifier = Modifier.fillMaxWidth().testTag("brew_edit_beverage"),
-          status = if (form.beverageInvalid) AntInputStatus.Error else AntInputStatus.Default,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        )
-        if (form.beverageInvalid) {
-          AntText(stringResource(R.string.brew_edit_beverage_error), Modifier.testTag("brew_edit_beverage_error"), type = AntTextType.Danger)
+      // Un espresso no tiene bebida aparte: su rendimiento es el agua (SPEC-015).
+      if (!form.isEspresso) {
+        Field(stringResource(R.string.brew_edit_beverage)) {
+          AntInput(
+            value = form.beverage,
+            onValueChange = { v -> viewModel.update { it.copy(beverage = v) } },
+            modifier = Modifier.fillMaxWidth().testTag("brew_edit_beverage"),
+            status = if (form.beverageInvalid) AntInputStatus.Error else AntInputStatus.Default,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+          )
+          if (form.beverageInvalid) {
+            AntText(stringResource(R.string.brew_edit_beverage_error), Modifier.testTag("brew_edit_beverage_error"), type = AntTextType.Danger)
+          }
         }
       }
       AntButton(

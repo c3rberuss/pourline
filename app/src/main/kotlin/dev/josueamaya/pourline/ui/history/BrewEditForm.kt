@@ -97,16 +97,19 @@ data class BrewEditForm(
   /** El agua (en un espresso, el rendimiento) de una preparación sin báscula es obligatoria, sea cual sea el método. */
   val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
 
-  /** Una bebida vacía vale (no se pesó); escrita, más de 0 y hasta 1000 g con un decimal. */
-  val beverageInvalid: Boolean get() = beverage.isNotBlank() && parseBrewWater(beverage) == null
+  /**
+   * Una bebida vacía vale (no se pesó); escrita, más de 0 y hasta 1000 g con un decimal. Un espresso no tiene bebida
+   * aparte: su rendimiento es el agua (SPEC-015), así que ahí no cuenta.
+   */
+  val beverageInvalid: Boolean get() = !isEspresso && beverage.isNotBlank() && parseBrewWater(beverage) == null
 
   /** Vacía vale; escrita, segundos enteros de 0 a 60. */
   val preinfusionInvalid: Boolean get() = isEspresso && preinfusion.isNotBlank() && parsePreinfusion(preinfusion) == null
 
   val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !beverageInvalid && !preinfusionInvalid
 
-  /** El peso de la bebida escrito; `null` si está vacío o no vale. */
-  fun beverageG(): Double? = parseBrewWater(beverage)
+  /** El peso de la bebida escrito; `null` si está vacío, no vale o es un espresso. */
+  fun beverageG(): Double? = if (isEspresso) null else parseBrewWater(beverage)
 
   /** Las cantidades escritas; `null` sin báscula o si no valen. */
   fun amounts(): PlannedAmounts? {

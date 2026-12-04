@@ -268,6 +268,15 @@ class BrewEditFormTest {
   // --- Espresso (SPEC-015) ---
 
   @Test
+  fun `an espresso has no beverage of its own`() {
+    val espresso = BrewEditForm(method = BrewMethod.ESPRESSO, beverage = "abc")
+    assertFalse(espresso.beverageInvalid)
+    assertTrue(espresso.isValid)
+    assertNull(espresso.copy(beverage = "36").beverageG())
+    assertEquals(238.0, BrewEditForm(method = BrewMethod.V60, beverage = "238").beverageG()!!, 1e-9)
+  }
+
+  @Test
   fun `preinfusion accepts whole seconds from 0 to 60`() {
     val espresso = BrewEditForm(method = BrewMethod.ESPRESSO)
     for (value in listOf("", "0", "5", "60", " 12 ")) assertTrue(value, espresso.copy(preinfusion = value).isValid)
