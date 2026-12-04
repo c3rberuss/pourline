@@ -102,9 +102,7 @@ class ScaleSessionManagerSessionTest {
   /** Salta los pasos previos hasta armar (sin dosis). */
   private fun armed() {
     manager.startSession(plan)
-    manager.prepSkip()
-    manager.prepSkipDose()
-    manager.prepSkip()
+    manager.skipPrepSteps()
     assertEquals(PrepStep.POUR, ui.prep!!.step)
   }
 

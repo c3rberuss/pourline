@@ -183,7 +183,7 @@ necesita F7. F9 necesita F7 y F8. F10 necesita F3 y puede ir en paralelo con F5�
 | F4 | Copia de seguridad: `beverageG` en el DTO y `FORMAT_VERSION` 3 | S | Hecha |
 | F5 | `BrewSession`: detección del levantamiento, segunda tara, inactividad y log | L | Hecha |
 | F6 | `PrepFlow` con gotero, efecto `SetDripper` y numeración de los pasos | M | Hecha |
-| F7 | Gestor: flujo por método, recaptura tras armar, log `BrewLift` y helpers de test | M | Pendiente |
+| F7 | Gestor: flujo por método, recaptura tras armar, log `BrewLift` y helpers de test | M | Hecha |
 | F8 | Báscula simulada: levantar el gotero | S | Pendiente |
 | F9 | Interfaz de la sesión, resumen, textos y tests instrumentados de la sesión | L | Pendiente |
 | F10 | Historial: la bebida en el detalle y en la edición | M | Pendiente |

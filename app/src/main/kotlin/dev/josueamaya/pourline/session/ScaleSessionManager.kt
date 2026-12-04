@@ -26,6 +26,7 @@ import dev.josueamaya.pourline.history.BrewSaver
 import dev.josueamaya.pourline.history.ReferenceType
 import dev.josueamaya.pourline.history.UsedCoffee
 import dev.josueamaya.pourline.history.UsedTarget
+import dev.josueamaya.pourline.history.liftsDripper
 import dev.josueamaya.pourline.protocol.Frame
 import dev.josueamaya.pourline.protocol.ScaleCommands
 import dev.josueamaya.pourline.protocol.ScaleMessage
@@ -116,7 +117,7 @@ class ScaleSessionManager(
 ) {
 
   // Solo se toca desde el hilo principal (colectores y tick de `scope`).
-  private val session = BrewSession()
+  private val session = BrewSession(onLift = { Log.d(LIFT_TAG, it.toString()) })
 
   /** La sesión cronometrada, sin báscula (SPEC-007). Solo se publica con [scaleless]. */
   private val timed = TimedSession()
@@ -351,11 +352,15 @@ class ScaleSessionManager(
     if (isInfo && _ui.value.connection == ConnectionState.Ready) rememberRealScale()
   }
 
-  /** Los pasos previos ven los pesos y las taras mientras no estén en el paso de verter (D42). */
+  /**
+   * Los pasos previos ven los pesos y las taras mientras no estén en el paso de verter (D42). Con gotero, también en
+   * el paso de verter mientras la sesión sigue armada: el café que se añade tras la captura corrige la dosis (SPEC-014).
+   */
   private fun prepEffects(message: ScaleMessage, now: Long): List<PrepEffect> {
     val flow = prep ?: return emptyList()
+    val watchesPour = flow.state.dripperFlow && session.state.phase is BrewPhase.Armed
     return when {
-      message is ScaleMessage.Weight && flow.state.step != PrepStep.POUR ->
+      message is ScaleMessage.Weight && (flow.state.step != PrepStep.POUR || watchesPour) ->
         flow.onWeight(toGrams(message.weight, message.unit), valid = !message.outOfRange, nowMs = now)
       message is ScaleMessage.Tared && message.success -> flow.onTared(now)
       else -> emptyList()
@@ -700,7 +705,9 @@ class ScaleSessionManager(
     val knownDoseG = _ui.value.dose?.let { toGrams(it, _ui.value.unit) }
     // Otra dosis distinta de la de los granos (capturada, recapturada o borrada) ya no es la de "Pesar granos".
     val fromBeans = knownDoseG != null && beanDoseG?.let { abs(it - knownDoseG) < SAME_DOSE_G } == true
-    prep = PrepFlow(objective).also { flow -> flow.start(knownDoseG, fromBeans) }
+    // El método de la referencia decide si se levanta el gotero (SPEC-014); sin referencia, los pasos de siempre.
+    val liftsDripper = _ui.value.target?.prefill?.method?.liftsDripper == true
+    prep = PrepFlow(objective, dripperFlow = liftsDripper).also { flow -> flow.start(knownDoseG, fromBeans) }
     if (_ui.value.savedBrew != null) saveGeneration.incrementAndGet()
     publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null) }
   }
@@ -1268,6 +1275,9 @@ class ScaleSessionManager(
     const val COUNTDOWN_STEP_MS = 1_000L
 
     private const val TAG = "ScaleSessionManager"
+
+    /** El log de la detección del levantamiento del gotero, para calibrarla con la báscula real (SPEC-014). */
+    private const val LIFT_TAG = "BrewLift"
     private const val TICK_MS = 1_000L
 
     /** Dos dosis que difieren menos que esto son la misma (la resolución de la báscula es 0,1 g). */
