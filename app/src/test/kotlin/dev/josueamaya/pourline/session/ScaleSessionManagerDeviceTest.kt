@@ -344,6 +344,7 @@ class ScaleSessionManagerDeviceTest {
     manager.setUnit(WeightUnit.OUNCES)
     manager.rename("Mi DOT")
     assertEquals(null, manager.forgetScale())
+    assertEquals(null, manager.powerOff())
     assertEquals(sent, connection.sent.size)
     assertEquals(DeviceSetting.Known(true), settings.sound)
   }
@@ -538,6 +539,91 @@ class ScaleSessionManagerDeviceTest {
     assertEquals(0, memory.forgets)
     assertEquals(RememberedScale(real.address, real.name), memory.lastScale.value)
     assertEquals(simulated, manager.target.value)
+  }
+
+  @Test
+  fun `power off sends 0x0B without a reread and disconnects keeping the remembered scale`() {
+    readyScale().respond = { frame -> listOf(ack(frame.cmd)) }
+    val closing = connection
+
+    val poweringOff = manager.powerOff()!!
+    scheduler.runCurrent()
+
+    assertTrue(poweringOff.isCompleted)
+    assertEquals(listOf(ScaleCommands.powerOff()), closing.sent)
+    assertEquals(1, closing.disconnects)
+    assertEquals(ConnectionState.Disconnected, manager.ui.value.connection)
+    assertTrue("sin reconexión automática", manager.userDisconnected)
+    assertEquals(0, memory.forgets)
+    assertEquals(real.address, memory.lastScale.value?.address)
+    assertEquals(real, manager.target.value)
+    assertFalse(settings.poweringOff)
+  }
+
+  @Test
+  fun `power off disconnects when the scale drops the link before the ack`() {
+    readyScale()
+    val closing = connection
+    val poweringOff = manager.powerOff()!!
+    assertTrue(settings.poweringOff)
+
+    closing.state.value = ConnectionState.Disconnected // la báscula se apaga sin contestar
+    scheduler.runCurrent()
+
+    assertTrue(poweringOff.isCompleted)
+    assertTrue(manager.userDisconnected)
+    assertEquals(ConnectionState.Disconnected, manager.ui.value.connection)
+    assertEquals(real, manager.target.value)
+    assertFalse(settings.poweringOff)
+  }
+
+  @Test
+  fun `power off without an ack disconnects after the timeout`() {
+    readyScale()
+    val poweringOff = manager.powerOff()!!
+    // Mientras tanto no se puede cambiar nada, ni apagar u olvidar otra vez.
+    manager.setSound(false)
+    assertEquals(null, manager.powerOff())
+    assertEquals(null, manager.forgetScale())
+    assertEquals(listOf(ScaleCommands.powerOff()), connection.sent)
+
+    advance(2_999)
+    assertFalse("espera el plazo", poweringOff.isCompleted)
+    advance(1)
+
+    assertTrue(poweringOff.isCompleted)
+    assertEquals(ConnectionState.Disconnected, manager.ui.value.connection)
+    assertFalse(settings.poweringOff)
+  }
+
+  @Test
+  fun `power off leaves alone a connection started while it waits for the ack`() {
+    readyScale()
+    val poweringOff = manager.powerOff()!!
+    val other = ScaleTarget.Real("11:22:33:44:55:66", "DOT-C3D4")
+
+    manager.connect(other)
+    val newer = connection
+    advance(3_000)
+
+    assertTrue(poweringOff.isCompleted)
+    assertEquals(0, newer.disconnects)
+    assertFalse(manager.userDisconnected)
+    assertEquals(ConnectionState.Ready, manager.ui.value.connection)
+  }
+
+  @Test
+  fun `powering off the simulated scale only disconnects`() {
+    manager.connect(simulated)
+    val closing = connection
+
+    val poweringOff = manager.powerOff()!!
+    scheduler.runCurrent()
+
+    assertTrue(poweringOff.isCompleted)
+    assertTrue("no envía 0x0B", closing.sent.isEmpty())
+    assertEquals(1, closing.disconnects)
+    assertEquals(ConnectionState.Disconnected, manager.ui.value.connection)
   }
 
   @Test

@@ -346,6 +346,8 @@
     <string name="scale_device_no_response">The scale did not respond</string>
     <string name="scale_device_busy">A brew is in progress. You can change the scale when it ends.</string>
     <string name="scale_device_actions">Actions</string>
+    <string name="scale_device_power_off">Turn off scale</string>
+    <string name="scale_device_powering_off">Turning off…</string>
     <string name="scale_device_forget">Forget this scale</string>
     <string name="scale_device_forget_title">Forget this scale?</string>
     <string name="scale_device_forget_text">Pourline will disconnect and stop reconnecting to it.</string>
@@ -691,6 +693,7 @@
     <string name="scale_card_retry">Retry</string>
     <string name="scale_card_change">Change scale</string>
     <string name="scale_card_disconnected">%1$s disconnected</string>
+    <string name="scale_card_power_off">Turn off scale</string>
     <string name="scale_card_disconnect">Disconnect</string>
     <string name="scale_card_menu">Scale options</string>
     <string name="connect_title">Connect scale</string>

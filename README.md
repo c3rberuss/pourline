@@ -56,6 +56,7 @@ App Android para preparar café de filtro con las básculas TIMEMORE Black Mirro
 ### Mi báscula
 - **Configura la báscula sin la app oficial** desde Ajustes > Báscula > Mi báscula: sonido de los botones, apagado automático y unidad g/oz. En modo Experto, también la sensibilidad y la precisión.
 - **Cambia el nombre** de la báscula y consulta su modelo, firmware, número de serie y batería. Sin conexión se muestra la última información conocida.
+- **Apaga la báscula** desde la app al terminar, aquí o desde el menú de la báscula en Preparar.
 - **Olvida la báscula** cuando la cambias o la regalas.
 
 ### Y además

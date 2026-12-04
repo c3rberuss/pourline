@@ -162,6 +162,11 @@ class PrepareViewModel(
 
   fun disconnect() = manager.disconnect()
 
+  /** "Apagar báscula" (menú de la tarjeta): la apaga y desconecta; sigue recordada. */
+  fun powerOff() {
+    manager.powerOff()
+  }
+
   fun selectTarget(key: ReferenceKey?) = manager.selectTarget(key)
 
   fun selectCoffee(id: Long?) = manager.selectCoffee(id)

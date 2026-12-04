@@ -72,6 +72,9 @@ object ScaleCommands {
   /** Olvidar la báscula: escritura de payload vacío, como hace la app original (`ui.device.f`). */
   fun forgetDevice(): Frame = write(Cmd.FORGET_DEVICE, ByteArray(0))
 
+  /** Apagar la báscula: escritura de payload vacío, como hace la app original (`ui.device.g`). */
+  fun powerOff(): Frame = write(Cmd.POWER_OFF, ByteArray(0))
+
   /**
    * Experimental: fija la dosis objetivo para el ratio café:agua (`Ble2025DeviceUtils.a(float)`).
    * Con dosis ≤ 0 se envía el modo 2, que parece servir para borrarla.

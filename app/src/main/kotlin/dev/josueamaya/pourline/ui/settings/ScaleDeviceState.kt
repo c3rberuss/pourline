@@ -57,7 +57,7 @@ fun scaleDeviceView(
       unit = scale.unit,
       simulated = scale.isSimulated,
       settings = settings,
-      busy = scale.brewInProgress || settings.forgetting,
+      busy = scale.brewInProgress || settings.forgetting || settings.poweringOff,
     )
   }
   if (remembered == null) return ScaleDeviceView.NoScale

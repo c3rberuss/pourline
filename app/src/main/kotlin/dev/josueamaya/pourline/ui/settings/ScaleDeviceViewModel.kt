@@ -103,6 +103,11 @@ class ScaleDeviceViewModel(
     }
   }
 
+  /** Apaga la báscula y desconecta; sigue recordada para volver a conectar al encenderla. */
+  fun powerOff() {
+    manager.powerOff()
+  }
+
   /** "Conectar" con la báscula recordada. */
   fun connect() {
     val remembered = memory.lastScale.value ?: return

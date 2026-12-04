@@ -43,6 +43,8 @@ data class ScaleDeviceSettings(
   val nameMaxBytes: Int = NAME_MAX_BYTES,
   /** Se está olvidando la báscula: espera el `Ack` de `0x1A`. */
   val forgetting: Boolean = false,
+  /** Se está apagando la báscula: espera el `Ack` de `0x0B`. */
+  val poweringOff: Boolean = false,
 )
 
 /** Sensibilidad: 1 = Alta, 2 = Media, otro = Baja (`DeviceDetailsActivity` de la app oficial). */

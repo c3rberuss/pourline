@@ -140,6 +140,7 @@ Construye las tramas que la app envía a la báscula. Todas devuelven `Frame`.
 | `setPrecision(value)` | `WRITE 0x18 [value]` | `1` o `10` |
 | `setStandbyTime(minutes)` | `WRITE 0x16 [u16 minutes*60, 0, 0]` | `minutes` de 1 a 99 (`STANDBY_MIN_MINUTES`..`STANDBY_MAX_MINUTES`); fuera de rango lanza `IllegalArgumentException` |
 | `forgetDevice()` | `WRITE 0x1A []` | Payload vacío; usar con `request(..., reread = false)` |
+| `powerOff()` | `WRITE 0x0B []` | Payload vacío; usar con `request(..., reread = false)` |
 | `setTargetDose(grams)` | `WRITE 0x04 [4, i32]` | **Experimental** |
 | `openRatioControl()` | `WRITE 0x04 [FF,0,0,0,0]` | **Experimental** |
 | `closeRatioControl()` | `WRITE 0x04 [1,0,0,0,0]` | **Experimental** |

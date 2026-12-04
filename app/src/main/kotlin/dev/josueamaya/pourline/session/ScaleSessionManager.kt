@@ -1035,9 +1035,40 @@ class ScaleSessionManager(
     }
   }
 
-  /** Se puede cambiar algo de la báscula: conectada, sin preparación en curso y sin estar olvidándola. */
-  private fun canChangeDevice(): Boolean =
-    connection.value?.state?.value == ConnectionState.Ready && !_ui.value.brewInProgress && !deviceSettings.value.forgetting
+  /**
+   * Apaga la báscula: envía `0x0B` y, con cualquier resultado (confirmado, rechazado, sin respuesta o desconectada
+   * porque ya se apagó), desconecta como "Desconectar": sin reconexión automática hasta el siguiente [connect]. La
+   * báscula recordada y el destino se conservan para volver a conectar al encenderla. Con la simulada solo desconecta.
+   * Devuelve `null` si no se puede (sin conexión `Ready` o con una preparación en curso). Corre en el ámbito del gestor.
+   */
+  fun powerOff(): Deferred<Unit>? {
+    if (!canChangeDevice()) return null
+    val conn = connection.value ?: return null
+    if (_target.value !is ScaleTarget.Real) {
+      disconnect()
+      return CompletableDeferred(Unit)
+    }
+    deviceController.setPoweringOff(true)
+    return scope.async {
+      try {
+        conn.request(ScaleCommands.powerOff(), reread = false)
+      } finally {
+        // Mientras se esperaba el `Ack` pudo empezar otra conexión (desde Preparar o la reconexión): esa no se toca.
+        if (connection.value.let { it == null || it === conn }) disconnect()
+        deviceController.setPoweringOff(false)
+      }
+      Unit
+    }
+  }
+
+  /** Se puede cambiar algo de la báscula: conectada, sin preparación en curso y sin estar olvidándola ni apagándola. */
+  private fun canChangeDevice(): Boolean {
+    val settings = deviceSettings.value
+    return connection.value?.state?.value == ConnectionState.Ready &&
+      !_ui.value.brewInProgress &&
+      !settings.forgetting &&
+      !settings.poweringOff
+  }
 
   /**
    * Empieza el cambio de [control] a [pending] y espera la confirmación de [frame]. Si se confirma, el valor (la
