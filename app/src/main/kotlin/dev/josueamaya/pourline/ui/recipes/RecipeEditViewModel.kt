@@ -11,6 +11,7 @@ import dev.josueamaya.pourline.grinder.liveGrinderId
 import dev.josueamaya.pourline.grinder.toGrindSetting
 import dev.josueamaya.pourline.grinder.toSetting
 import dev.josueamaya.pourline.history.BrewDetails
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.history.BrewRepository
 import dev.josueamaya.pourline.recipe.Adjustment
 import dev.josueamaya.pourline.recipe.Recipe
@@ -33,6 +34,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Un cambio de método que cambia de formato y borra datos: espera a que el usuario lo confirme (SPEC-015, D35). */
+data class PendingMethod(val method: BrewMethod?)
 
 sealed interface RecipeEditStatus {
   data object Loading : RecipeEditStatus
@@ -77,6 +81,11 @@ class RecipeEditViewModel(
   private val _initial = MutableStateFlow(RecipeEditForm())
   val initial: StateFlow<RecipeEditForm> = _initial.asStateFlow()
 
+  private val _pendingMethod = MutableStateFlow<PendingMethod?>(null)
+
+  /** El método que se quiere elegir y que borraría datos del otro formato, a la espera de confirmación. */
+  val pendingMethod: StateFlow<PendingMethod?> = _pendingMethod.asStateFlow()
+
   /** Lo que se ajustó al convertir una preparación en receta; vacío en los otros modos. */
   private val _adjustments = MutableStateFlow<List<Adjustment>>(emptyList())
   val adjustments: StateFlow<List<Adjustment>> = _adjustments.asStateFlow()
@@ -116,7 +125,9 @@ class RecipeEditViewModel(
           return
         }
         loaded = recipe
-        start(RecipeEditForm.from(recipe))
+        val form = RecipeEditForm.from(recipe)
+        // Una receta de espresso con pasos se abre ya modificada: al guardarla pierde los pasos (D32).
+        start(form, initial = if (form.legacyEspresso) form.copy(legacyEspresso = false) else form)
         // Si la receta desaparece mientras se edita (o se borra aquí), la pantalla vuelve atrás.
         viewModelScope.launch {
           repository.observe(id).collect { current ->
@@ -165,13 +176,32 @@ class RecipeEditViewModel(
     return if (preselected != null) GrindChoice.Live(preselected.id, null) else GrindChoice.None
   }
 
-  private fun start(form: RecipeEditForm) {
-    _initial.value = form
+  private fun start(form: RecipeEditForm, initial: RecipeEditForm = form) {
+    _initial.value = initial
     _form.value = form
     _status.value = RecipeEditStatus.Ready
   }
 
   fun update(transform: (RecipeEditForm) -> RecipeEditForm) = _form.update(transform)
+
+  /** Elige el método. Si cambia de formato y borraría algo escrito, queda pendiente de confirmar; si no, cambia en el acto (D35). */
+  fun selectMethod(method: BrewMethod?) {
+    if (_form.value.losesDataSwitchingTo(method)) {
+      _pendingMethod.value = PendingMethod(method)
+    } else {
+      _form.update { it.withMethod(method) }
+    }
+  }
+
+  fun confirmMethod() {
+    val pending = _pendingMethod.value ?: return
+    _pendingMethod.value = null
+    _form.update { it.withMethod(pending.method) }
+  }
+
+  fun cancelMethod() {
+    _pendingMethod.value = null
+  }
 
   fun save() {
     val current = _form.value
@@ -204,6 +234,8 @@ class RecipeEditViewModel(
    */
   fun prepareShare() {
     val recipeId = id ?: return
+    // Las recetas de espresso no se comparten (D33).
+    if (_form.value.isEspresso) return
     if (_status.value != RecipeEditStatus.Ready || _form.value.isDirty(_initial.value) || sharing?.isActive == true) return
     sharing = viewModelScope.launch {
       _share.value = withContext(Dispatchers.Default) { buildSharePrompt(recipeId) }

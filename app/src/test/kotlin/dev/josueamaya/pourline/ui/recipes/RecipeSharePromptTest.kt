@@ -1,6 +1,8 @@
 package dev.josueamaya.pourline.ui.recipes
 
 import dev.josueamaya.pourline.R
+import dev.josueamaya.pourline.history.BrewMethod
+import dev.josueamaya.pourline.recipe.Recipe
 import dev.josueamaya.pourline.recipe.share.RecipeShareCodec
 import dev.josueamaya.pourline.recipe.share.TrimmedPart
 import dev.josueamaya.pourline.recipe.share.randomText
@@ -84,5 +86,23 @@ class RecipeSharePromptTest {
     )
     assertEquals(listOf(R.string.recipe_trimmed_notes), trimmedPartsRes(setOf(TrimmedPart.NOTES), partialInstructions = true))
     assertEquals(emptyList<Int>(), trimmedPartsRes(emptySet(), partialInstructions = false))
+  }
+
+  @Test
+  fun `an espresso recipe never gets a QR`() {
+    val espresso = Recipe(
+      name = "Espresso 1:2",
+      method = BrewMethod.ESPRESSO,
+      doseG = 18.0,
+      stages = emptyList(),
+      yieldG = 36.0,
+      shotTimeMinS = 25,
+      shotTimeMaxS = 30,
+    )
+
+    val prompt = recipeSharePrompt(1, espresso, grinder = null, grindText = null)
+
+    assertNull(prompt.data.qr)
+    assertEquals(NoQrReason.INVALID, prompt.noQr)
   }
 }
