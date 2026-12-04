@@ -617,6 +617,8 @@ class ScaleSessionManager(
     // La sesión terminó: la compuerta se cierra, así una tara o un vertido en el resumen no la rearma (D16).
     if (finished.isNotEmpty()) armed = false
     if (effects.any { it is BrewEffect.YieldAlert }) notifier.yieldAlert()
+    // La sesión acabó (o se canceló): un vertido simulado que sigue no debe armar ni empezar la siguiente.
+    if (finished.isNotEmpty() || effects.any { it is BrewEffect.Cancelled }) stopSimulatedPour()
     finished.forEach { save(it.brew) }
     if (frames.isNotEmpty()) send(frames)
     if (espressoOpen && effects.any { it is BrewEffect.Cancelled }) cancelShot()
@@ -897,6 +899,7 @@ class ScaleSessionManager(
     forgetFrozen()
     session.setDoseGrams(null)
     publish { it.copy(dose = null) }
+    stopSimulatedPour()
     handle(effects)
   }
 
@@ -1331,6 +1334,15 @@ class ScaleSessionManager(
     val sim = connection.value as? SimulatedScaleConnection ?: return
     val curve = _ui.value.target?.curve ?: return
     scope.launch { sim.simulatePour(curve, mode) }
+  }
+
+  /**
+   * Con la báscula simulada, el vertido guionizado acaba con la sesión (defecto 5 de la enmienda 1): si siguiera, el
+   * peso subiría bajo el resumen y armaría un shot espurio en la sesión siguiente. Solo existe en las builds de depuración.
+   */
+  private fun stopSimulatedPour() {
+    val sim = connection.value as? SimulatedScaleConnection ?: return
+    scope.launch { sim.stopPour() }
   }
 
   private fun send(frame: Frame) = send(listOf(frame))
