@@ -343,6 +343,43 @@ class ScaleSessionManagerEspressoTest {
   }
 
   @Test
+  fun `a shot ended by a disconnection keeps its summary after reconnecting and taring`() {
+    manager.openEspressoSession(freePlan)
+    manager.startShot()
+    repeat(5) { weight(0.0) }
+    repeat(60) { weight(0.2 * (it + 1), 2.0) }
+    connection.state.value = ConnectionState.Disconnected
+    assertEquals(EspressoPhase.FINISHED, ui.espresso!!.phase)
+
+    connection.state.value = ConnectionState.Ready
+    repeat(5) { weight(12.0) }
+    connection.messages.tryEmit(ScaleMessage.Tared(success = true))
+    repeat(10) { weight(0.0) }
+
+    assertEquals(EspressoPhase.FINISHED, ui.espresso!!.phase)
+    assertEquals(FinishReason.DISCONNECTED, (ui.brew.phase as BrewPhase.Finished).summary.reason)
+    assertFalse(manager.isArmed)
+    assertEquals(1, saver.calls.size)
+  }
+
+  @Test
+  fun `a finished shot keeps its summary when the scale drops and comes back`() {
+    manager.openEspressoSession(freePlan)
+    manager.startShot()
+    runShot()
+    assertEquals(FinishReason.FLOW_STOPPED, (ui.brew.phase as BrewPhase.Finished).summary.reason)
+
+    connection.state.value = ConnectionState.Disconnected
+    connection.state.value = ConnectionState.Ready
+    connection.messages.tryEmit(ScaleMessage.Tared(success = true))
+    repeat(10) { weight(0.0) }
+
+    assertEquals(EspressoPhase.FINISHED, ui.espresso!!.phase)
+    assertEquals(FinishReason.FLOW_STOPPED, (ui.brew.phase as BrewPhase.Finished).summary.reason)
+    assertEquals(1, saver.calls.size)
+  }
+
+  @Test
   fun `repeating an espresso brew targets its yield and range`() {
     val record = brewRecord(id = 3, doseG = 18.0)
     targets.putBrew(

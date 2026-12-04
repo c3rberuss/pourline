@@ -270,7 +270,9 @@ class ScaleSessionManager(
         if (lost) {
           // Antes de `Active` no hay nada que guardar: la sesión vuelve al paso 1 y la compuerta se cierra.
           if (!scaleless) stopCountdown()
-          prep?.onDisconnected()
+          // Un shot terminado (también por esta desconexión) conserva su resumen: los pasos previos se quedan en el de
+          // verter, que no ve pesos ni taras, así que al volver una tara no rearma el motor.
+          if (!(espressoOpen && espresso.state.phase == EspressoPhase.FINISHED)) prep?.onDisconnected()
           val beforeShot = if (espressoOpen) espresso.state.phase == EspressoPhase.ARMED else session.state.phase is BrewPhase.Armed
           if (beforeShot) armed = false
           deviceController.onLost()
