@@ -1,5 +1,6 @@
 package dev.josueamaya.pourline.ui.recipes
 
+import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.grinder.GrindChoice
 import dev.josueamaya.pourline.grinder.GrindSetting
 import dev.josueamaya.pourline.history.BrewMethod
@@ -668,5 +669,21 @@ class RecipeEditFormTest {
     assertTrue(filter.isValid)
     assertNull(filter.toRecipe()!!.yieldG)
     assertNull(filter.toRecipe()!!.shotTimeMinS)
+  }
+
+  @Test
+  fun `the totals line says yield in an espresso`() {
+    // Un espresso habla de rendimiento, con o sin ratio, y no tiene tiempo total.
+    assertEquals(R.string.recipe_edit_totals_espresso, recipeTotalsRes(espresso = true, ratio = true, time = false))
+    assertEquals(R.string.recipe_edit_totals_yield, recipeTotalsRes(espresso = true, ratio = false, time = false))
+    val form = RecipeEditForm.from(v60Classic()).withMethod(BrewMethod.ESPRESSO).copy(dose = "18", yield = "36")
+    assertEquals(36.0, form.totalWaterG()!!, 1e-9)
+    assertEquals(2.0, form.ratio()!!, 1e-9)
+    assertNull(form.totalDurationMs())
+    // Las cuatro del filtrado no cambian.
+    assertEquals(R.string.recipe_edit_totals_time, recipeTotalsRes(espresso = false, ratio = true, time = true))
+    assertEquals(R.string.recipe_edit_totals, recipeTotalsRes(espresso = false, ratio = true, time = false))
+    assertEquals(R.string.recipe_edit_totals_water_time, recipeTotalsRes(espresso = false, ratio = false, time = true))
+    assertEquals(R.string.recipe_edit_totals_water, recipeTotalsRes(espresso = false, ratio = false, time = false))
   }
 }

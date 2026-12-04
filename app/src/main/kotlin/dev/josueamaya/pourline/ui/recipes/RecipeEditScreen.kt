@@ -106,7 +106,7 @@ fun RecipeEditScreen(
   onBack: () -> Unit,
   onDuplicated: (Long) -> Unit,
   onOpenConverter: ((ConverterArgs) -> Unit)? = null,
-  /** Abre el generador 4:6; `null` lo oculta (solo se ofrece al crear una receta desde cero). */
+  /** Abre el generador 4:6; `null` lo oculta (solo se ofrece al crear una receta desde cero y con un método que no sea espresso). */
   onOpenFourSix: (() -> Unit)? = null,
   shareSender: ShareSender = rememberShareSender(),
 ) {
@@ -192,7 +192,8 @@ fun RecipeEditScreen(
       verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.base),
     ) {
       if (adjustments.isNotEmpty()) AdjustmentsAlert(adjustments)
-      if (onOpenFourSix != null) {
+      // El 4:6 genera una receta de filtrado: no se ofrece con el formato de espresso.
+      if (onOpenFourSix != null && !form.isEspresso) {
         AntButton(
           text = stringResource(R.string.recipe_edit_four_six),
           onClick = onOpenFourSix,
@@ -686,13 +687,16 @@ private fun Totals(form: RecipeEditForm) {
   val ratio = form.ratio()
   val time = form.totalDurationMs()?.let(::formatClock)
   val timeDescription = time?.let { stringResource(R.string.recipe_total_time_description, it) }
-  // Cuatro cadenas completas (con y sin ratio, con y sin tiempo) para poder traducir el orden y el separador.
+  // Cadenas completas (con y sin ratio, con y sin tiempo) para poder traducir el orden y el separador; ver [recipeTotalsRes].
   @Composable
-  fun totals(timeText: String?): String = when {
-    ratio != null && timeText != null -> stringResource(R.string.recipe_edit_totals_time, formatGrams(water), formatRatioNumber(ratio), timeText)
-    ratio != null -> stringResource(R.string.recipe_edit_totals, formatGrams(water), formatRatioNumber(ratio))
-    timeText != null -> stringResource(R.string.recipe_edit_totals_water_time, formatGrams(water), timeText)
-    else -> stringResource(R.string.recipe_edit_totals_water, formatGrams(water))
+  fun totals(timeText: String?): String {
+    val res = recipeTotalsRes(form.isEspresso, ratio != null, timeText != null)
+    return when {
+      ratio != null && timeText != null -> stringResource(res, formatGrams(water), formatRatioNumber(ratio), timeText)
+      ratio != null -> stringResource(res, formatGrams(water), formatRatioNumber(ratio))
+      timeText != null -> stringResource(res, formatGrams(water), timeText)
+      else -> stringResource(res, formatGrams(water))
+    }
   }
   val text = totals(time)
   val description = totals(timeDescription)

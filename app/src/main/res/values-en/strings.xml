@@ -313,6 +313,8 @@
     <string name="recipe_edit_totals_water">Total water %1$s g</string>
     <string name="recipe_edit_totals_time">Total water %1$s g · Ratio 1:%2$s · %3$s</string>
     <string name="recipe_edit_totals_water_time">Total water %1$s g · %2$s</string>
+    <string name="recipe_edit_totals_espresso">Yield %1$s g · Ratio 1:%2$s</string>
+    <string name="recipe_edit_totals_yield">Yield %1$s g</string>
     <string name="recipe_total_time_description">Total time %1$s</string>
     <string name="recipe_edit_preview">Curve preview</string>
     <string name="recipe_edit_save">Save</string>
@@ -496,6 +498,8 @@
     <string name="compare_water_title">Water</string>
     <string name="compare_flow_title">Flow</string>
     <string name="compare_water_description">Water poured in brews A and B, in %1$s</string>
+    <string name="compare_yield_title">Yield</string>
+    <string name="compare_yield_description">Yield of shots A and B, in %1$s</string>
     <string name="compare_flow_description">Flow of brews A and B, in %1$s</string>
     <string name="compare_curve_error">Couldn\'t read the curve of brew %1$s</string>
     <string name="compare_table_title">Summary</string>

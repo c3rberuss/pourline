@@ -312,6 +312,8 @@
     <string name="recipe_edit_totals_water">Agua total %1$s g</string>
     <string name="recipe_edit_totals_time">Agua total %1$s g · Ratio 1:%2$s · %3$s</string>
     <string name="recipe_edit_totals_water_time">Agua total %1$s g · %2$s</string>
+    <string name="recipe_edit_totals_espresso">Rendimiento %1$s g · Ratio 1:%2$s</string>
+    <string name="recipe_edit_totals_yield">Rendimiento %1$s g</string>
     <string name="recipe_total_time_description">Duración total %1$s</string>
     <string name="recipe_edit_preview">Vista previa de la curva</string>
     <string name="recipe_edit_save">Guardar</string>
@@ -496,6 +498,8 @@
     <string name="compare_water_title">Agua</string>
     <string name="compare_flow_title">Flujo</string>
     <string name="compare_water_description">Agua vertida de las preparaciones A y B, en %1$s</string>
+    <string name="compare_yield_title">Rendimiento</string>
+    <string name="compare_yield_description">Rendimiento de los shots A y B, en %1$s</string>
     <string name="compare_flow_description">Flujo de las preparaciones A y B, en %1$s</string>
     <string name="compare_curve_error">No se pudo leer la curva de la preparación %1$s</string>
     <string name="compare_table_title">Resumen</string>
