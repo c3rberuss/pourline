@@ -6,14 +6,33 @@ import dev.josueamaya.pourline.protocol.ScaleMessage as Msg
  * Convierte tramas en [ScaleMessage]. Port de `Scale2025DataParser` de la app oficial.
  *
  * Guarda la unidad de peso actual porque la escala del valor de peso depende de ella
- * (gramos ×10, onzas ×100). Se actualiza sola al recibir [Cmd.WEIGHT_UNIT].
+ * (gramos ×10, onzas ×100). Se actualiza sola al recibir [Cmd.WEIGHT_UNIT], o con el `Ack` correcto de una
+ * escritura de unidad anunciada con [onSent].
  */
 class ScaleMessageParser(var unit: WeightUnit = WeightUnit.GRAMS) {
+
+  /** La unidad de la última escritura de [Cmd.WEIGHT_UNIT] enviada, hasta que llegue su `Ack`. */
+  private var requestedUnit: WeightUnit? = null
+
+  /**
+   * Avisa de una trama enviada. La DOT contesta a la escritura de la unidad solo con el `Ack`, sin notificar la unidad
+   * nueva (probado el 2026-12-04): sin esto, los pesos seguían saliendo en la unidad anterior.
+   */
+  fun onSent(frame: Frame) {
+    if (frame.op == Op.WRITE && frame.cmd == Cmd.WEIGHT_UNIT && frame.payload.isNotEmpty()) {
+      requestedUnit = WeightUnit.fromCode(frame.payload.u8(0))
+    }
+  }
 
   fun parse(frame: Frame): Msg {
     val p = frame.payload
     if (frame.op == Op.WRITE) {
-      return Msg.Ack(frame.cmd, success = p.isNotEmpty() && p.u8(0) == 1)
+      val ack = Msg.Ack(frame.cmd, success = p.isNotEmpty() && p.u8(0) == 1)
+      if (frame.cmd == Cmd.WEIGHT_UNIT) {
+        if (ack.success) requestedUnit?.let { unit = it }
+        requestedUnit = null
+      }
+      return ack
     }
     val message = when (frame.cmd) {
       Cmd.WEIGHT -> parseWeight(p)

@@ -18,6 +18,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Plazo único de una petición: lo que tarda en decidirse, tanto una lectura como una escritura con su relectura. */
 const val REQUEST_TIMEOUT_MS = 3_000L
 
+/**
+ * Lo que espera una escritura a su `Ack` antes de releer. La DOT contesta en unos 200 ms, pero si se relee en el acto
+ * responde a la lectura con el valor **anterior** (unidad y auto-apagado, probado el 2026-12-04), y ese valor viejo
+ * volvía a la pantalla. La relectura queda como respaldo para una báscula que no mande `Ack`.
+ */
+const val ACK_GRACE_MS = 1_000L
+
 /** Cómo acabó una [request]. */
 sealed interface RequestResult {
   /** [value] es la relectura (o la notificación) que confirmó; `null` si confirmó el `Ack` o no hay valor que leer. */
@@ -44,12 +51,12 @@ private sealed interface RequestEvent {
  * `messages` **antes** de enviar.
  *
  * - **Lectura:** se confirma con el primer mensaje de valor del mismo `cmd`.
- * - **Escritura con [reread]** (por defecto): tras la escritura se envía, sin esperar al `Ack`, la lectura del mismo
- *   `cmd`. La app oficial no espera el `Ack` del protocolo: da el cambio por bueno al confirmarse la escritura GATT y
- *   relee. No se sabe si la DOT manda `Ack`, así que se confirma con lo primero que llegue: el `Ack` correcto o un
- *   valor (relectura o notificación) igual al pedido ([sameSetting]). Un `Ack` con error rechaza en el acto. Un valor
- *   distinto no decide solo, porque la báscula puede aplicar el cambio con retraso o mandar el `Ack` después de
- *   contestar a la lectura: al vencer el plazo, si llegó alguno, es [RequestResult.Rejected].
+ * - **Escritura con [reread]** (por defecto): se espera el `Ack` hasta [ackGraceMs] y, si no ha decidido nada, se
+ *   envía la lectura del mismo `cmd`. La DOT manda `Ack` a cada escritura, pero contesta a una lectura inmediata con el
+ *   valor anterior ([ACK_GRACE_MS]). Se confirma con lo primero que llegue: el `Ack` correcto o un valor (relectura o
+ *   notificación) igual al pedido ([sameSetting]). Un `Ack` con error rechaza en el acto. Un valor distinto no decide
+ *   solo, porque la báscula puede aplicar el cambio con retraso o mandar el `Ack` después de contestar a la lectura:
+ *   al vencer el plazo, si llegó alguno, es [RequestResult.Rejected].
  * - **Escritura sin [reread]** (por ejemplo `forgetDevice()`, que no tiene valor que releer): la decide solo su `Ack`.
  *
  * @throws IllegalArgumentException si se pide releer una escritura sin valor (ver [requestedValue]).
@@ -58,6 +65,7 @@ suspend fun ScaleConnection.request(
   frame: Frame,
   timeoutMs: Long = REQUEST_TIMEOUT_MS,
   reread: Boolean = frame.op == Op.WRITE,
+  ackGraceMs: Long = ACK_GRACE_MS,
 ): RequestResult {
   val isWrite = frame.op == Op.WRITE
   val requested = if (isWrite && reread) {
@@ -89,7 +97,17 @@ suspend fun ScaleConnection.request(
         } catch (e: Exception) {
           return@withTimeoutOrNull if (state.value == ConnectionState.Ready) RequestResult.NoResponse else RequestResult.Disconnected
         }
+        suspend fun awaitDecision(): RequestResult {
+          while (true) {
+            val result = when (val event = inbox.receive()) {
+              RequestEvent.Lost -> RequestResult.Disconnected
+              is RequestEvent.Received -> decide(frame, requested, event.message) { sawOtherValue = true }
+            }
+            if (result != null) return result
+          }
+        }
         if (requested != null) {
+          withTimeoutOrNull(ackGraceMs) { awaitDecision() }?.let { return@withTimeoutOrNull it }
           try {
             send(ScaleCommands.read(frame.cmd))
           } catch (e: CancellationException) {
@@ -98,14 +116,7 @@ suspend fun ScaleConnection.request(
             // Solo falló la relectura: se sigue esperando el Ack hasta el plazo.
           }
         }
-        var result: RequestResult? = null
-        while (result == null) {
-          result = when (val event = inbox.receive()) {
-            RequestEvent.Lost -> RequestResult.Disconnected
-            is RequestEvent.Received -> decide(frame, requested, event.message) { sawOtherValue = true }
-          }
-        }
-        result
+        awaitDecision()
       }
       decided ?: if (sawOtherValue) RequestResult.Rejected else RequestResult.NoResponse
     } finally {

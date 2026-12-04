@@ -186,6 +186,7 @@ class BleScaleConnection(
         BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
       }
     Log.d(TAG, "TX $frame")
+    synchronized(decoder) { parser.onSent(frame) }
     val status = gattOp { g ->
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         g.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
