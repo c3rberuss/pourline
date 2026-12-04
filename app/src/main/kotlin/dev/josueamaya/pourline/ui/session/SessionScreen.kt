@@ -164,6 +164,10 @@ fun SessionScreen(
     }
   }
   KeepScreenOn()
+  // Un shot de espresso cancelado sin guardar (sin gotas en 60 s) cierra la sesión: Preparar muestra el aviso (D25).
+  LaunchedEffect(ui.cancelledShot) {
+    if (ui.cancelledShot != null) onDone()
+  }
 
   val phase = ui.brew.phase
   val countingDown = ui.countdownS != null
@@ -223,6 +227,8 @@ fun SessionScreen(
               },
             )
           }
+          // La sesión de espresso tiene sus propios paneles, con y sin báscula (D37).
+          ui.espresso != null -> EspressoPanel(ui, phase, mode, session)
           phase is BrewPhase.Active && ui.scaleless -> ScalelessActivePanel(ui, onFinish = session::finishBrew)
           phase is BrewPhase.Active -> ActivePanel(ui, mode, onFinish = session::finishBrew)
           phase is BrewPhase.Armed && ui.scaleless -> ScalelessReadyPanel(ui, onStart = session::scalelessStartTimer)
@@ -280,7 +286,7 @@ fun SessionScreen(
       onRestart = session::restartPrep,
       simulation = if (ui.isSimulated && !ui.scaleless) {
         SimulationActions(
-          hasTarget = ui.target != null,
+          hasTarget = ui.target != null && ui.espresso == null,
           onAdd = session::simulateAdd,
           onPour = session::simulatePour,
           onFollow = session::simulateTargetPour,
@@ -290,6 +296,19 @@ fun SessionScreen(
       },
       onClose = { optionsOpen = false },
     )
+  }
+}
+
+/** El panel de una sesión de espresso según su fase y si lleva báscula. El resumen lo muestra [SessionScreen]. */
+@Composable
+private fun EspressoPanel(ui: ScaleUiState, phase: BrewPhase, mode: ExperienceMode, session: ScaleSessionManager) {
+  when {
+    phase is BrewPhase.Active && ui.scaleless ->
+      EspressoScalelessActivePanel(ui, mode, onMarkFirstDrops = session::markFirstDrops, onFinish = session::finishBrew)
+    phase is BrewPhase.Active -> EspressoActivePanel(ui, mode, onFinish = session::finishBrew)
+    ui.scaleless -> EspressoScalelessReadyPanel(ui, onStart = session::scalelessStartTimer)
+    ui.prep?.step == PrepStep.POUR -> EspressoReadyPanel(ui, onStart = session::startShot)
+    else -> EspressoPrepPanel(ui, onTare = session::prepTare, onSkip = session::prepSkip)
   }
 }
 

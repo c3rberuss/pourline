@@ -103,3 +103,10 @@ fun timedStepView(guide: GuideState?, curve: TargetCurve?, tMs: Long?): TimedSte
   val fraction = if (duration <= 0) 1f else ((tMs - stage.startMs).toFloat() / duration).coerceIn(0f, 1f)
   return TimedStepView(stage.index + 1, curve.stages.size, (stage.endMs - tMs).coerceAtLeast(0), fraction)
 }
+
+/** Las primeras gotas de un espresso en segundos enteros ("8 s"): se trunca, como el reloj. */
+fun formatFirstDrops(ms: Long): String = String.format(Locale.ROOT, "%d s", (ms / 1000).coerceAtLeast(0))
+
+/** El rendimiento de un espresso en gramos con un decimal; "—" si está vacío (`<= 0`, un shot sin báscula sin rendimiento). */
+fun espressoYieldText(totalWaterG: Double): String =
+  if (totalWaterG <= 0.0) "—" else String.format(Locale.getDefault(), "%.1f", totalWaterG)

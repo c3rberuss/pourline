@@ -209,4 +209,19 @@ class SessionFormatTest {
       }
     }
   }
+
+  @Test
+  fun `first drops are shown in whole seconds`() {
+    assertEquals("0 s", formatFirstDrops(0))
+    assertEquals("8 s", formatFirstDrops(8_000))
+    assertEquals("8 s", formatFirstDrops(8_999))
+    assertEquals("12 s", formatFirstDrops(12_400))
+  }
+
+  @Test
+  fun `an empty espresso yield is shown as a dash`() {
+    assertEquals("—", espressoYieldText(0.0))
+    assertEquals("—", espressoYieldText(-1.0))
+    assertEquals(String.format(java.util.Locale.getDefault(), "%.1f", 36.0), espressoYieldText(36.0))
+  }
 }

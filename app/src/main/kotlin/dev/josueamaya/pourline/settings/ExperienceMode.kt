@@ -67,6 +67,18 @@ enum class ExpertFeature {
 
   /** La sensibilidad y la precisión de la báscula, en Ajustes > Mi báscula (SPEC-013). */
   SCALE_TUNING,
+
+  /** La gráfica de un espresso, en vivo y en el detalle (SPEC-015). */
+  ESPRESSO_CHART,
+
+  /** Las primeras gotas de un espresso: en la sesión, el resumen, el detalle y el botón sin báscula (SPEC-015). */
+  ESPRESSO_FIRST_DROP,
+
+  /** La preinfusión de un espresso: el campo del resumen y de la edición, y el dato del detalle (SPEC-015). */
+  ESPRESSO_PREINFUSION,
+
+  /** El resultado del tiempo del shot, "En rango / Corto / Largo" (SPEC-015). */
+  ESPRESSO_SHOT_RESULT,
 }
 
 /**

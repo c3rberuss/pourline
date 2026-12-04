@@ -28,7 +28,7 @@ internal val LineWidth = 2.dp
 internal val TargetDashOn = 6.dp
 internal val TargetDashOff = 4.dp
 private const val HORIZONTAL_DIVISIONS = 4
-private const val TIME_TICK_BASE_MS = 30_000L
+internal const val TIME_TICK_BASE_MS = 30_000L
 private const val MAX_TIME_TICKS = 4
 
 /** Topes de los ejes: tiempo, agua (izquierda) y flujo (derecha). */
@@ -54,6 +54,7 @@ internal fun DrawScope.drawGridAndLabels(
   flowUnitLabel: String,
   showFlowAxis: Boolean = true,
   leftTitleColor: Color = colors.water,
+  timeTickBaseMs: Long = TIME_TICK_BASE_MS,
 ) {
   val gap = LabelGap.toPx()
   for (i in 0..HORIZONTAL_DIVISIONS) {
@@ -76,7 +77,7 @@ internal fun DrawScope.drawGridAndLabels(
     drawText(flowTitle, topLeft = Offset(plot.right + gap, 0f))
   }
 
-  val stepMs = TIME_TICK_BASE_MS * ceil(scale.xTopMs.toDouble() / TIME_TICK_BASE_MS / MAX_TIME_TICKS).toLong()
+  val stepMs = timeTickBaseMs * ceil(scale.xTopMs.toDouble() / timeTickBaseMs / MAX_TIME_TICKS).toLong()
   var t = 0L
   while (t <= scale.xTopMs) {
     val label = measurer.measure(formatDuration(t), style)

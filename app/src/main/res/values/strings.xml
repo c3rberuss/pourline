@@ -243,6 +243,14 @@
     <string name="recipe_summary">%1$s g · %2$s g · %3$s · %4$s · %5$s</string>
     <string name="recipe_summary_espresso">%1$s g → %2$s g</string>
     <string name="espresso_time_range">%1$d–%2$d s</string>
+    <string name="espresso_prep_title">Pon la taza y tara</string>
+    <string name="espresso_ready_hint">Inicia al activar la bomba o espera a las primeras gotas</string>
+    <string name="espresso_start">Iniciar</string>
+    <string name="espresso_waiting_drops">Esperando las primeras gotas…</string>
+    <string name="espresso_yield">Rendimiento</string>
+    <string name="espresso_yield_of">%1$s / %2$s</string>
+    <string name="espresso_first_drops">Primeras gotas</string>
+    <string name="espresso_chart_title">Extracción</string>
     <plurals name="recipe_stage_count">
         <item quantity="one">%1$d paso</item>
         <item quantity="other">%1$d pasos</item>
