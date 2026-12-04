@@ -80,6 +80,14 @@ fun BrewSummaryCard(
         modifier = Modifier.weight(1f),
       )
     }
+    summary.beverageG?.let { beverage ->
+      AntStatistic(
+        value = formatNumber(fromGrams(beverage, unit), unit),
+        title = stringResource(R.string.brew_summary_beverage),
+        suffix = unit.symbol,
+        modifier = Modifier.testTag("brew_summary_beverage"),
+      )
+    }
     summary.finalRatio?.let { ratio ->
       AntStatistic(
         value = stringResource(R.string.scale_ratio_value, ratio),

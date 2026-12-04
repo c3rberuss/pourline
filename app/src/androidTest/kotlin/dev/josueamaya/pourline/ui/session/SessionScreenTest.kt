@@ -23,10 +23,13 @@ import dev.josueamaya.pourline.Tab
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.grinder.TestGrinders
 import dev.josueamaya.pourline.grinder.addGrinder
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.history.BrewFilter
 import dev.josueamaya.pourline.recipe.Recipe
+import dev.josueamaya.pourline.recipe.ResourcesRecipeTexts
 import dev.josueamaya.pourline.recipe.StageType
 import dev.josueamaya.pourline.recipe.actionFirstRecipe
+import dev.josueamaya.pourline.recipe.v60Classic
 import dev.josueamaya.pourline.session.PrepStep
 import dev.josueamaya.pourline.settings.ExperienceMode
 import dev.josueamaya.pourline.sim.FollowMode
@@ -72,6 +75,12 @@ class SessionScreenTest {
     runBlocking { env.recipes.save(recipe) }
     show(recipePart = recipe.name)
   }
+
+  /**
+   * Una receta de Chemex (sin gotero en los pasos): conserva el flujo clásico de cuatro pasos con la segunda tara,
+   * que los pasos con gotero (V60 y afines) ya no tienen (SPEC-014).
+   */
+  private fun classicRecipe() = v60Classic(ResourcesRecipeTexts(context)).copy(name = "Chemex clásica", method = BrewMethod.CHEMEX)
 
   private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
@@ -144,7 +153,7 @@ class SessionScreenTest {
 
   @Test
   fun thePrepStepsAdvanceByThemselves() {
-    show()
+    showWith(classicRecipe())
     driver.start()
     driver.node("prep_instruction").assert(hasText(context.getString(R.string.prep_instruction_tare)))
 
@@ -165,7 +174,7 @@ class SessionScreenTest {
 
   @Test
   fun everyPrepStepCanBeSkipped() {
-    show()
+    showWith(classicRecipe())
     driver.start()
 
     driver.node("prep_skip").performClick()
@@ -179,7 +188,7 @@ class SessionScreenTest {
 
   @Test
   fun captureNowTakesTheCurrentWeightAsTheDose() {
-    show()
+    showWith(classicRecipe())
     driver.start()
     driver.node("prep_skip").performClick()
     driver.waitStep(PrepStep.DOSE)
@@ -413,8 +422,7 @@ class SessionScreenTest {
   fun aDisconnectionShowsTheNoticeWithRetryAndTheStepsStartOver() {
     show()
     driver.start()
-    driver.node("prep_skip").performClick()
-    driver.waitStep(PrepStep.DOSE)
+    driver.tareToDose()
 
     rule.runOnUiThread { manager.disconnect() }
     driver.waitFor("session_disconnected")
@@ -477,17 +485,13 @@ class SessionScreenTest {
 
     driver.start()
     assertTrue(!driver.exists("grind_card")) // paso 1
-    driver.tare()
-    driver.waitStep(PrepStep.DOSE)
+    driver.tareToDose()
     driver.waitFor("grind_card")
     driver.node("grind_card_grinder").assertTextContains("Acme Dos", substring = true)
     // En Experto, con la regla.
     driver.waitFor("grind_card_ruler")
 
     driver.addWeight(15.0)
-    driver.waitStep(PrepStep.TARE_FOR_POUR)
-    assertTrue(!driver.exists("grind_card")) // paso 3
-    driver.tare()
     driver.waitStep(PrepStep.POUR)
     assertTrue(!driver.exists("grind_card")) // paso 4
     driver.pourFollowingTarget()
@@ -499,8 +503,7 @@ class SessionScreenTest {
     runBlocking { env.db.addGrinder(TestGrinders.uno) }
     show(ExperienceMode.BASIC)
     driver.start()
-    driver.tare()
-    driver.waitStep(PrepStep.DOSE)
+    driver.tareToDose()
     driver.waitFor("grind_card")
     assertTrue(!driver.exists("grind_card_ruler"))
   }

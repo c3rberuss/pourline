@@ -67,6 +67,7 @@ import dev.josueamaya.pourline.grinder.GrindFix
 import dev.josueamaya.pourline.history.BrewRepository
 import dev.josueamaya.pourline.recipe.StageType
 import dev.josueamaya.pourline.scale.ConnectionState
+import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.session.GrindSelection
 import dev.josueamaya.pourline.session.PrepState
 import dev.josueamaya.pourline.session.PrepStep
@@ -415,6 +416,8 @@ private fun PrepPanel(
           modifier = Modifier.fillMaxWidth().testTag("prep_stability"),
           showInfo = false,
         )
+        DripperLine(prep, unit)
+        DoseLine(prep, unit, showMissing = false)
         val card by grind.state.collectAsStateWithLifecycle()
         GrindCard(
           state = card,
@@ -425,25 +428,47 @@ private fun PrepPanel(
           onOpenConverter = onOpenConverter,
         )
       }
-      PrepStep.TARE_FOR_POUR -> AntText(
-        prep.doseG?.let {
-          val dose = "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"
-          stringResource(if (prep.beansDose) R.string.prep_beans_value else R.string.prep_dose_value, dose)
-        }
-          ?: stringResource(R.string.prep_no_dose),
-        Modifier.fillMaxWidth().testTag("prep_dose"),
-      )
+      PrepStep.TARE_FOR_POUR -> DoseLine(prep, unit, showMissing = true)
+      // Con gotero, el último paso recuerda lo que se pesó: el gotero y la dosis.
+      PrepStep.POUR -> if (prep.dripperFlow) {
+        DripperLine(prep, unit)
+        DoseLine(prep, unit, showMissing = true)
+      }
       else -> Unit
     }
     if (prep.waitingTare) {
       AntText(stringResource(R.string.prep_waiting_tare), Modifier.fillMaxWidth().testTag("prep_waiting_tare"), type = AntTextType.Secondary)
     }
-    PrepButtons(prep.step, ready, ui.weight > 0, session)
+    PrepButtons(prep.step, ready, ui.weight > 0, prep.doseG != null, session)
   }
 }
 
+/** "Gotero: 312 g", solo si se capturó (SPEC-014 D31). */
 @Composable
-private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, session: ScaleSessionManager) {
+private fun DripperLine(prep: PrepState, unit: WeightUnit) {
+  val dripper = prep.dripperG ?: return
+  AntText(
+    stringResource(R.string.prep_dripper_value, "${formatNumber(fromGrams(dripper, unit), unit)} ${unit.symbol}"),
+    Modifier.fillMaxWidth().testTag("prep_dripper"),
+  )
+}
+
+/** La dosis conocida ("Dosis: 15 g"); con [showMissing], "Sin dosis" si no hay (SPEC-014 D32). */
+@Composable
+private fun DoseLine(prep: PrepState, unit: WeightUnit, showMissing: Boolean) {
+  val dose = prep.doseG
+  if (dose == null && !showMissing) return
+  AntText(
+    dose?.let {
+      val shown = "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"
+      stringResource(if (prep.beansDose) R.string.prep_beans_value else R.string.prep_dose_value, shown)
+    } ?: stringResource(R.string.prep_no_dose),
+    Modifier.fillMaxWidth().testTag("prep_dose"),
+  )
+}
+
+@Composable
+private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, hasDose: Boolean, session: ScaleSessionManager) {
   when (step) {
     PrepStep.TARE, PrepStep.TARE_FOR_POUR -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
       AntButton(
@@ -487,7 +512,8 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
         enabled = ready && hasWeight,
       )
       AntButton(
-        stringResource(R.string.prep_skip_dose),
+        // Con la dosis ya conocida (la de los granos pesados), saltar no la pierde: basta "Saltar".
+        stringResource(if (hasDose) R.string.prep_skip else R.string.prep_skip_dose),
         onClick = session::prepSkipDose,
         modifier = Modifier.weight(1f).testTag("prep_skip_dose"),
         size = AntSize.Large,

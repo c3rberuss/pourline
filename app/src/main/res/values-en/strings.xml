@@ -63,6 +63,7 @@
     <!-- Summary -->
     <string name="brew_summary_title">Summary</string>
     <string name="brew_summary_total_time">Total time</string>
+    <string name="brew_summary_beverage">Beverage</string>
     <string name="brew_summary_total_water">Total water</string>
     <string name="brew_summary_avg_flow">Average flow</string>
     <string name="brew_summary_max_flow">Peak flow</string>
@@ -769,6 +770,7 @@
     <string name="countdown_cancel">Cancel</string>
     <string name="prep_waiting_tare">Waiting for the tare…</string>
     <string name="prep_dose_value">Dose: %1$s</string>
+    <string name="prep_dripper_value">Dripper: %1$s</string>
     <string name="prep_instruction_add_ground">Add the ground coffee, tare and start pouring</string>
     <string name="prep_beans_value">Dose (weighed beans): %1$s</string>
     <string name="weigh_beans_open">Weigh beans</string>
@@ -781,11 +783,12 @@
     <string name="weigh_beans_use">Use</string>
     <string name="weigh_beans_use_value">Use %1$s g</string>
     <string name="weigh_beans_disconnected">The scale is not connected. Go back to Prepare to connect it.</string>
-    <string name="weigh_beans_footnote">What you weigh becomes the Prepare dose. When you start, the dose step is skipped: after taring the filter, add the ground coffee and the app will take its weight.</string>
+    <string name="weigh_beans_footnote">What you weigh becomes the Prepare dose. In the session, when it asks for the ground coffee, add it and the app will take its weight.</string>
     <string name="prep_no_dose">No dose</string>
     <string name="summary_saved">Brew saved</string>
     <string name="summary_saving">Saving the brew…</string>
     <string name="summary_failed">The brew could not be saved</string>
+    <string name="summary_beverage">Beverage: %1$s</string>
     <string name="summary_dose">Dose</string>
     <string name="summary_ratio_coffee">Ratio %1$s · Coffee %2$s</string>
     <string name="summary_ratio">Ratio %1$s</string>
@@ -1136,7 +1139,7 @@
 
     <!-- session_prep -->
     <string name="tour_session_prep_stepper_title">Before you pour</string>
-    <string name="tour_session_prep_stepper_body">Four steps: tare, weigh the coffee, tare again and pour.</string>
+    <string name="tour_session_prep_stepper_body">Four steps before you pour. Each one moves on by itself when you tare or when it detects the weight.</string>
     <string name="tour_session_prep_weight_title">Live weight</string>
     <string name="tour_session_prep_weight_body">What the scale reads right now.</string>
     <string name="tour_session_prep_actions_title">Tare or skip</string>
