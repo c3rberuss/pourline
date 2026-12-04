@@ -1202,3 +1202,39 @@ Las tres resueltas por el usuario el 2026-12-04, con la propuesta del plan:
 | P8. Con «Sin báscula» y una receta de espresso (o un espresso del historial) elegida antes de cambiar el ajuste | Resuelta: se conserva. «Empezar» queda deshabilitado con «El espresso necesita la báscula…», y la «×» la quita. La alternativa descartada era quitarla de la selección al cambiar el ajuste. | Spec §4 y §6; D50 |
 | P9. «Empezar» con la báscula sin conectar | Resuelta: solo en espresso; el filtrado queda como hoy. Sin permisos o con el Bluetooth apagado, pide eso antes (como la tarjeta), y mientras conecta queda deshabilitado. La alternativa descartada era abrir siempre la hoja. | Spec §3.4; D49 |
 | P10. Compartir la comparación de dos espressos | Resuelta: se oculta, como en el detalle de un shot. La alternativa descartada era adaptar la imagen de comparación al rendimiento y a los ejes del espresso. | D56, R15 |
+
+### 10.9 Registro de la enmienda (2026-12-04)
+
+E0 a E6 hechas en `feat/espresso`, una fase por commit (`9f14e3c`, `84a6e74`, `e47aa4c`, `eb9c458`, `fcc46fb`, `bbd688d`), tras el commit de los documentos (`e4f8ec0`).
+
+**Cifras.**
+
+- Tests JVM de las clases que tocan las fases (los de E0, en una sola orden): 263 en la línea base y 260 al final, con 0 fallos. Salen 12 casos (6 de `TimedSessionTest`, 1 de `BrewPlanTest`, 5 de F7, 2 de `FreeBrewInputTest`, 1 de `SessionFormatTest` y 1 de `BrewEditFormTest`) y entran 15 (3 de E1, 3 de E3, 1 de `RecipeEditFormTest`, 2 de `CompareRowsTest`, 2 de `HistoryRowTest`, 1 de `ScaleCardStateTest`, 1 de `SimulatedScaleDeviceTest` y el renombrado de `BrewEditFormTest`, que no cuenta).
+- `compileDebugAndroidTestKotlin`: compila en cada fase.
+- `lintDebug`: 20 avisos en cada fase, los de la línea base.
+- `git diff develop` vacío en `TimedSession.kt`, `TimedSessionTest.kt`, `BrewPlanTest.kt`, `BrewSession.kt`, `protocol/` y `8.json`. El `git grep` de los símbolos borrados queda vacío.
+
+**E2E por adb** en el Xiaomi (`dev.josueamaya.pourline.debug`, báscula simulada, mismas capturas en `Downloads/pourline-espresso-e2e/enm1-*`). Todo OK:
+
+| Paso | Resultado |
+|---|---|
+| 1 | La receta de espresso se reabre con «Rendimiento 36 g · Ratio 1:2.0». En una receta nueva, tras elegir Espresso, ya no sale «Generar con el método 4:6». |
+| 2 | Preparar → Empezar → «Pon la taza y tara» → Tarar → panel con Iniciar y el texto de ayuda. |
+| 3 | Vertido simulado sin pulsar Iniciar: línea de 36 g, franja de 25–30 s, marca en 0 s, fin por «Dejó de caer café», 45,0 g en 9 s («Corto»). Preinfusión de 8 s → Guardar (queda deshabilitado) y el detalle del historial la muestra. |
+| 4 | Justo después del 3, sin shot espurio: la sesión queda armada a 0,0 g. Iniciar sin gotas: a los 60 s vuelve a Preparar con «No cayeron gotas en 60 s…» y el historial no tiene shot nuevo. |
+| 5a | Con «Sin báscula» y la receta de espresso elegida: «Empezar» deshabilitado con «El espresso necesita la báscula…» (P8). Al quitar la receta no hay selector «Filtrado / Espresso». El selector no ofrece la receta de espresso ni espressos del historial. En la pestaña Recetas, la receta sí está y se abre. |
+| 5b | Con la báscula desconectada: espresso sin «Empezar sin báscula» y «Empezar» abre la hoja de conexión (con receta y con entrada libre); tras conectar la simulada, «Empezar» abre «Pon la taza y tara». Filtrado: «Empezar» deshabilitado, con su ayuda y «Empezar sin báscula». Queda un shot de entrada libre con báscula. |
+| 6 | Detalle con gráfica, línea, franja, marca, dosis, rendimiento, ratio, tiempo, primeras gotas, preinfusión y «Corto». Sin «Guardar como receta». Las filas de espresso no muestran «Sin puntuación». |
+| 7 | Desde el espresso, solo aparecen espressos con báscula; la tabla y la gráfica dicen «Rendimiento», sin estabilidad ni vertidos, y no hay compartir. Desde el filtrado, ningún espresso. |
+| 8 | En Básico, la sesión, el resumen y el detalle solo tienen dosis, rendimiento, ratio y tiempo. |
+| 9 | El aviso baja a 0 g y sube a 5 g en pasos de 0,5 y se conserva al volver; queda a 2 g. |
+| 10 | `logcat -b crash -d` vacío. |
+
+**Desviaciones.**
+
+- `CompareRowsTest.rows come in the displayed order` compara con `CompareMetric.entries - YIELD`, porque `YIELD` solo sale al comparar dos espressos (E5).
+- `SimulatedScaleDeviceTest.stopping the pour keeps the weight` usa una tolerancia de ±0,15 g y no ±0,05: la simulada suma ±0,05 g de ruido y redondea a 0,1 g (E6).
+- `BrewDao.updatePreinfusion` pasa a ser público (D53).
+- E2E 5b: al volver a «Con báscula», la simulada ya estaba desconectada, así que no se usó el menú de la tarjeta. E2E 3: el vertido simulado supera el objetivo (45 g), así que el aviso sonoro del objetivo no se comprueba por adb.
+
+Pendiente: la prueba con la DOT real (§7.5), el code-review y la renumeración de la migración si SPEC-014 se fusiona antes (§1.4).

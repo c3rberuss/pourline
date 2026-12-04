@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado, en implementación. Enmienda 1 (solo con báscula, revisión 2) aprobada el 2026-12-04, con commits por fase |
+| Estado | Aprobado, implementado en `feat/espresso`. Enmienda 1 (solo con báscula, revisión 2) aprobada e implementada el 2026-12-04, con E2E por adb en el móvil; pendiente la prueba con la DOT |
 | Fecha | 2026-12-04 |
 | Rama | `feat/espresso` (desde `develop` 4c7620f) |
 | Deriva de | Mejora 8 de la lista acordada tras comparar con la app oficial `com.timemore.blackmirror` |
