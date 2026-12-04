@@ -75,7 +75,7 @@ App Android para preparar café de filtro con las básculas TIMEMORE Black Mirro
 
 | Modelo | Estado |
 |---|---|
-| TIMEMORE Black Mirror **DOT** | Objetivo principal |
+| TIMEMORE Black Mirror **DOT** | Objetivo principal, probada con hardware (firmware v1.0.4) |
 | TIMEMORE Black Mirror **Basic 3** | Mismo protocolo, sin probar con hardware |
 | TIMEMORE Black Mirror **ESPRO** | Mismo protocolo, sin probar con hardware |
 

@@ -398,6 +398,7 @@ suspend fun ScaleConnection.request(
   frame: Frame,
   timeoutMs: Long = REQUEST_TIMEOUT_MS,   // 3 s, único para todo el intercambio
   reread: Boolean = frame.op == Op.WRITE,
+  ackGraceMs: Long = ACK_GRACE_MS,       // 1 s de espera al Ack antes de releer
 ): RequestResult
 
 sealed interface RequestResult {
@@ -414,8 +415,10 @@ val battery = (result as? RequestResult.Confirmed)?.value as? ScaleMessage.Batte
 
 ### Comprobar que una escritura se aplicó
 
-Una escritura con `reread` (por defecto) envía la lectura del mismo `cmd` y se confirma con lo
-**primero** que llegue: el `Ack` correcto o la relectura con el valor pedido. Un `Ack` con error
+Una escritura con `reread` (por defecto) espera el `Ack` hasta `ackGraceMs` y, si no llega, envía la
+lectura del mismo `cmd`. Se confirma con lo **primero** que llegue: el `Ack` correcto o la relectura
+con el valor pedido. No se relee en el acto porque la DOT contesta a una relectura inmediata de la
+unidad y del auto-apagado con el valor anterior (`PROTOCOL.md` §8). Un `Ack` con error
 rechaza en el acto; una relectura con otro valor solo rechaza si al vencer el plazo no llegó ninguna
 de las dos confirmaciones.
 
