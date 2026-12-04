@@ -3,10 +3,11 @@
 | Campo | Valor |
 |---|---|
 | Spec | [`spec-espresso.md`](spec-espresso.md) (SPEC-015), "Aprobado, pendiente de plan" (2026-12-04), con la revisión 1 del mismo día |
-| Estado | Aprobado por el usuario el 2026-12-04, con commits por fase. P1 a P7 resueltas por el usuario el 2026-12-04 (§6) y recogidas en la revisión 1 del spec |
+| Estado | Aprobado por el usuario el 2026-12-04, con commits por fase. P1 a P7 resueltas por el usuario el 2026-12-04 (§6) y recogidas en la revisión 1 del spec. Enmienda 1 (§10) aprobada el mismo día, con P8, P9 y P10 resueltas (§10.8) |
 | Fecha | 2026-12-04 |
 | Rama | El plan, en `feat-espresso-mode-plan` (desde `bcd60ff`). La implementación, en `feat/espresso` desde `develop` (`4c7620f`), como dice el spec |
 | Módulos | Solo `:app`: `brew`, `session`, `recipe` (y `recipe/share`), `history`, `backup`, `settings`, `ui/prepare`, `ui/session`, `ui/scale`, `ui/recipes`, `ui/history`, `ui/settings` y `PourlineApp`. `:protocol` no cambia |
+| Enmienda 1 | 2026-12-04: **espresso solo con báscula** (revisión 2 del spec) y los defectos de la prueba en el móvil. Fases E0 a E7 en el §10, aprobadas por el usuario el 2026-12-04 (P8, P9 y P10 resueltas, §10.8), con commits por fase. Deshace F5 y F7 y la parte sin báscula de F8, F9, F10 y F11 |
 | Base de datos | Room 8 → 9 con una migración aislada (`MIGRATION_ESPRESSO`, D3), que renumera quien se fusione segundo entre SPEC-014 y SPEC-015. Copia de seguridad: `FORMAT_VERSION` 2 → 3 (D9) |
 
 El spec no trae fases, así que este plan las define. El orden va de dentro afuera: primero los datos y la migración
@@ -28,7 +29,7 @@ Al recorrer el código salieron siete cosas que condicionan el plan:
   (D5).
 - **`brews.totalWaterG` es `NOT NULL`.** El spec pide un rendimiento "vacío" sin báscula y sin receta. Hacer la columna
   opcional obliga a reconstruir la tabla en la migración. El plan guarda `0.0` con `finalRatio = null` y la interfaz lo
-  muestra como vacío (D8).
+  muestra como vacío (D8; sin efecto desde la enmienda 1, §10).
 - **Los errores del gestor salen por un `Channel` que leen dos pantallas.** `PrepareScreen` y `SessionScreen`
   recogen `errors`, y un `Channel` entrega cada error a un solo colector. Si la sesión lo recoge, el aviso de
   "sin gotas en 60 s" no llegaría a Preparar. La cancelación se publica en el estado (`ScaleUiState.cancelledShot`,
@@ -84,7 +85,7 @@ Las cinco primeras salieron en la primera versión del plan y ya están recogida
 |---|---|---|---|
 | 1 | §4: «Receta de espresso importada de una copia sin `yieldG` → no puede existir (las copias antiguas no tienen recetas de espresso)». | El editor ya deja elegir `BrewMethod.ESPRESSO` en una receta con tramos (`RecipeEditScreen`, selector con `BrewMethod.entries`). Esas recetas viajan en las copias, y también en los QR (código 6 de `RecipeShareBinary`). | Se tratan como espresso "heredados" (spec §3.5 y §4; D32, P1). |
 | 2 | §5: «Tests JVM de datos: … la migración de Room». §1: tests instrumentados fuera. | `MigrationTestHelper` solo está en `androidTest` y no hay Robolectric. | Solo el test JVM del SQL contra los esquemas exportados 8 y 9 (spec §1 y §5; D4, P2). `HistoryMigrationTest` se actualiza para que compile y no se ejecuta. |
-| 3 | §3.4 y §4: sin báscula y sin rendimiento, «el rendimiento queda vacío». | `brews.totalWaterG` es `REAL NOT NULL`. | `0` con `finalRatio = null`, mostrado como «—» (spec §3.4 y §4; D8). |
+| 3 | §3.4 y §4: sin báscula y sin rendimiento, «el rendimiento queda vacío». | `brews.totalWaterG` es `REAL NOT NULL`. | `0` con `finalRatio = null`, mostrado como «—» (spec §3.4 y §4; D8). Sin efecto desde la enmienda 1 (§10): no hay espresso sin báscula. |
 | 4 | §3.3: con taza retirada, el rendimiento es el «último peso estable antes de la caída». | Mientras cae café, el peso nunca está estable 3 s. | La última lectura antes de manipular la taza, con `CUP_REMOVED` (spec §3.3; D1, D16). |
 | 5 | §3.5: «el QR no admite recetas de espresso». | `RecipeSharePayload.decodePayload` valida con `RecipeValidator`. | Un QR antiguo con método Espresso y tramos se rechaza al importarlo (`DecodeResult.Invalid`) (spec §3.5 y §4; D33). |
 | 6 | — | `ExperienceModeTest` espera 18 funciones y una lista de nombres; `BackupFormatTest` espera `FORMAT_VERSION == 2`; `HistoryMigrationTest` espera la versión 8. | Son las expectativas existentes que cambian por obligación del spec (F1, F3, F9). |
@@ -122,7 +123,7 @@ pregunta del spec, y como "(amplía)" si añaden algo que el spec no dice.
 | D5 | Referencia sin curva (amplía) | `UsedTarget(type, id, name, curve: TargetCurve?, fit: BrewFit?, key)`. `BrewRepository.save` codifica `target?.curve?.let(TargetCurveCodec::encode)`; `brewEntity` ya lee `target?.fit?.…`. El gestor solo publica `lastFit` si `curve` y `fit` no son `null`. Un espresso con receta guarda `referenceType`, `referenceId`, `referenceName` y `referenceKey`, sin fila en `brew_targets` y sin `fitScore`. | El detalle y "repetir" necesitan saber de qué receta salió el shot, y el spec quita la curva y el ajuste. |
 | D6 | Objetivo y primeras gotas al guardar (concreta §3.6) | `brew/EspressoModels.kt` (nuevo): `data class EspressoTarget(val yieldG: Double?, val timeMinS: Int?, val timeMaxS: Int?)`. `BrewContext` gana `espresso: EspressoTarget? = null` (el objetivo congelado y ya escalado) y `FinishedBrew` gana `firstDropMs: Long? = null`. `brewEntity` los copia a `targetYieldG`, `targetTimeMinS`, `targetTimeMaxS` y `firstDropMs`. | `brewEntity` sigue siendo pura y se prueba en la JVM (`BrewRepositoryMappingTest`). |
 | D7 | Preinfusión (concreta §3.6) | `BrewDetails` gana `preinfusionS: Int? = null`. `normalized()` la conserva solo con `method == ESPRESSO` y dentro de `0..60` (`BrewDetails.PREINFUSION_RANGE_S`). `BrewDao.updateDetailsRow` gana `preinfusionS = :preinfusionS`, y `applyDetails` la pasa. `BrewEditViewModel` la lee de la entidad. | Rango decidido por el usuario (P7) y recogido en el spec §3.6. Igual que `methodOther` solo vale con `OTHER`. Un entero de segundos es lo que muestra una máquina. |
-| D8 | Rendimiento vacío sin báscula (concreta §3.4 y §4) | Sin rendimiento escrito ni receta, el shot se guarda con `totalWaterG = 0.0` y `finalRatio = null`. `PlannedAmounts.ratio` devuelve `null` también con `waterG <= 0`. En un espresso, la interfaz muestra «—» cuando `totalWaterG <= 0.0` (`espressoYieldText`, D40). | Hacer `totalWaterG` opcional obliga a reconstruir `brews` (SQLite no cambia `NOT NULL` con `ALTER`), y a tocar la lista, el resumen, la comparación y la copia. Un filtrado sin báscula nunca tiene `waterG = 0` (dosis ≥ 5 por ratio ≥ 10), así que el cambio de `ratio` no le afecta. |
+| D8 | Rendimiento vacío sin báscula (concreta §3.4 y §4) | **Sin efecto desde la enmienda 1 (§10.3).** Sin rendimiento escrito ni receta, el shot se guarda con `totalWaterG = 0.0` y `finalRatio = null`. `PlannedAmounts.ratio` devuelve `null` también con `waterG <= 0`. En un espresso, la interfaz muestra «—» cuando `totalWaterG <= 0.0` (`espressoYieldText`, D40). | Hacer `totalWaterG` opcional obliga a reconstruir `brews` (SQLite no cambia `NOT NULL` con `ALTER`), y a tocar la lista, el resumen, la comparación y la copia. Un filtrado sin báscula nunca tiene `waterG = 0` (dosis ≥ 5 por ratio ≥ 10), así que el cambio de `ratio` no le afecta. |
 | D9 | Copia de seguridad (concreta §3.6, regla de SPEC-011 §3.8) | `BrewDto` gana los cinco campos y `RecipeDto` los tres, todos `= null` y con `@SerialName` igual al nombre de la columna. `SettingsDto` gana `@SerialName("espresso_alert_offset_g") val espressoAlertOffsetG: Float? = null`, y `SettingsSnapshot` `espressoAlertOffsetG: Float? = null`. `BackupMapping` los copia en los dos sentidos. `FORMAT_VERSION` 2 → 3, con el KDoc «3: los campos del espresso (SPEC-015)». El lector sigue aceptando 1 y 2. | SPEC-011 §3.8: cualquier campo nuevo obliga a subir la versión, porque el lector rechaza claves desconocidas. Con la subida, una versión anterior dice `NEWER_FORMAT` y no `CORRUPT`. Con `explicitNulls = false`, una copia de formato 1 o 2 se lee con los campos a `null` y el ajuste a su valor por defecto. |
 | D10 | Ajuste del aviso (concreta §3.3) | `BrewSettings` gana `val espressoAlertOffsetG: StateFlow<Double>` y `fun setEspressoAlertOffsetG(grams: Double)`. Clave `KEY_ESPRESSO_ALERT = "espresso_alert_offset_g"`, guardada con `putFloat` como la dosis. `ESPRESSO_ALERT_ALLOWED = (0..10).map { it * 0.5 }` y `DEFAULT_ESPRESSO_ALERT_G = 2.0`. Un valor guardado fuera de la lista se lee como el valor por defecto, y el setter ignora valores fuera de ella. `exportInto` y `restoreFrom` lo incluyen. | Es la misma forma que `autoFinishSeconds` y `countdownSeconds` (lista cerrada y valor por defecto), y el mismo tipo que `defaultDoseG` en la copia. |
 
@@ -148,12 +149,12 @@ pregunta del spec, y como "(amplía)" si añaden algo que el spec no dice.
 |---|---|---|---|
 | D22 | Tipo de sesión (concreta §3.1) | `BrewPlan(doseG, ratio, espresso: EspressoTarget? = null)`. `ActiveTarget` gana `espresso: EspressoTarget? = null`. Una sesión es de espresso si `target?.espresso != null`, o si no hay receta y `plan.espresso != null`. El gestor guarda `private var espressoOpen = false` y `private val espresso = EspressoSession(espressoConfig)`, y se congela al abrir: el objetivo (de la receta ya escalada, o el del plan) y la dosis, que sale de la capturada (`ui.dose`, p. ej. de «Pesar granos»), si no de la receta escalada (`scaledDoseG ?: nominalDoseG`), y si no del plan. El constructor gana `espressoAlertOffsetG: StateFlow<Double> = MutableStateFlow(BrewSettings.DEFAULT_ESPRESSO_ALERT_G)` y `espressoConfig: EspressoConfig = EspressoConfig()`. `PourlineApp` pasa `brewSettings.espressoAlertOffsetG`. | No hay captura de dosis en espresso (§3.2). Congelar al abrir es más simple que la congelación por `t0` y equivale a ella: en la sesión ya no se puede cambiar de receta. Los valores por defecto mantienen compilando los tests del gestor que ya existen. |
 | D23 | Paso previo (concreta §3.2) | `PrepFlow.startEspresso(): List<PrepEffect>` (nuevo) deja el flujo en `TARE` con `espresso = true`. En ese modo, `confirmTare()` pasa directamente a `POUR` con `PrepEffect.Arm`, sin `DOSE` ni `TARE_FOR_POUR`. «Tarar» y «Saltar» se conservan: la base de D13 sigue al peso, así que saltar la tara funciona con la taza ya puesta. `PrepState` gana `espresso: Boolean = false`. Al recibir `Arm`, el gestor llama a `espresso.arm(target, espressoAlertOffsetG.value, dosis)`. | Es el paso 1 actual con su confirmación (trama, peso cero o botón). La DOT no tiene botones, así que la tara la hace la app. |
-| D24 | Sin cuenta regresiva (amplía) | En espresso, Iniciar (`startShot()`, nuevo) y el Iniciar sin báscula no pasan por `afterCountdown`. | El botón se pulsa al activar la bomba: una cuenta de 3 s desplazaría `t0` y el tiempo hasta las primeras gotas. |
+| D24 | Sin cuenta regresiva (amplía) | **Cambia en parte con la enmienda 1 (§10.3).** En espresso, Iniciar (`startShot()`, nuevo) y el Iniciar sin báscula no pasan por `afterCountdown`. | El botón se pulsa al activar la bomba: una cuenta de 3 s desplazaría `t0` y el tiempo hasta las primeras gotas. |
 | D25 | Cancelación en la interfaz (concreta §4) | `ScaleUiState` gana `cancelledShot: Long? = null` (el `t0` del shot cancelado, como identificador). Con `BrewEffect.Cancelled`, el gestor cierra la sesión sin guardar (como `discardSession`: `plan`, `prep` y lo congelado a `null`) y fija `cancelledShot`. `SessionScreen` vuelve a Preparar al verlo (`LaunchedEffect(ui.cancelledShot)` → `onDone()`), y `PrepareScreen` muestra el aviso y llama a `acknowledgeCancelledShot()` (nuevo), que lo vuelve a `null`. `startSession` y `startScalelessSession` también lo limpian. Con una desconexión en `PUMPING` (D17), el gestor no cierra la sesión: vuelve al paso de la tara y no fija `cancelledShot`. | El `Channel` de errores entrega cada error a un solo colector (ver la introducción). El estado lo ven las dos pantallas. |
 | D26 | Objetivo de espresso (concreta §3.1) | `TargetCurve.Companion.espresso(yieldG: Double): TargetCurve` (nuevo): un punto `(0, yieldG)` y una etapa `TargetStage(0, null, 0, 0, yieldG)`. `TargetCurve.fromRecipe` devuelve `espresso(recipe.totalWaterG)` si la receta no tiene tramos. `TargetBase` (privada del gestor) gana `espresso: EspressoTarget?`. `resolveRecipe` y `resolveCatalog`: con `recipe.method == ESPRESSO`, `EspressoTarget(recipe.totalWaterG.takeIf { it > 0 }, recipe.shotTimeMinS, recipe.shotTimeMaxS)`. `resolveBrew` con un espresso: `EspressoTarget(entity.totalWaterG.takeIf { it > 0 }, entity.targetTimeMinS, entity.targetTimeMaxS)` y la curva `espresso(…)`, sin leer las muestras. `scaledTarget` escala `yieldG` por el factor de la dosis; el rango de tiempo no se escala. `withTarget` no calcula `guide` y `alertStage()` no avisa si la sesión es de espresso. | Con la curva de una etapa, `targetWaterG()`, `plannedAmounts()` y `PrepareUiState.waterG` dan el rendimiento sin tocar sus firmas. Al repetir un espresso del historial, el objetivo es su rendimiento real y su rango, como el filtrado repite su curva real. |
 | D27 | Guardado (concreta §3.6) | En espresso, `save()` construye `UsedTarget(…, curve = null, fit = null, …)` si hay receta, `details = (frozen?.prefill ?: BrewDetails()).copy(grind = usedGrind, method = BrewMethod.ESPRESSO)` siempre (también sin receta), `espresso = ` el objetivo congelado, y no publica `lastFit`. | Sin esto, un espresso libre se guardaría sin método (ver la introducción). |
 | D28 | Sonido del aviso (concreta §3.3) | `StageNotifier` gana `fun yieldAlert() = Unit`. `AndroidStageNotifier.yieldAlert()` llama a `stepCue()`. `handle(effects)` ejecuta `BrewEffect.YieldAlert` → `notifier.yieldAlert()` y `BrewEffect.Cancelled` → D25. `FakeNotifier` cuenta `yieldAlerts`. | Es el aviso que ya existe (sonido o vibración según Ajustes), como pide el spec, sin inventar una etapa falsa. |
-| D29 | Sin báscula (concreta §3.4) | `TimedSession.arm(amounts: PlannedAmounts, espresso: Boolean = false)`. En espresso, el tope es `EspressoConfig.maxDurationMs` (el constructor gana `espressoConfig: EspressoConfig = EspressoConfig()`) y `fun firstDrop(nowMs: Long): Boolean` (nuevo) anota `firstDropMs = now − t0` una sola vez, en `Active`. `val firstDropMs: Long?`. `finishWith` pasa `firstDropMs` a `FinishedBrew`. El gestor arma con `PlannedAmounts(dosis, rendimiento ?: 0.0)`: el rendimiento de la receta escalada o el del plan libre. Iniciar no pasa por la cuenta (D24). El rendimiento escrito al terminar se guarda después con `BrewRepository.updateEspressoSummary` (D40). | El shot se guarda en el acto con el rendimiento previsto, que es lo que pide el spec si el campo se deja vacío, y la pantalla no tiene que esperar al usuario para guardar. |
+| D29 | Sin báscula (concreta §3.4) | **Sin efecto desde la enmienda 1 (§10.3).** `TimedSession.arm(amounts: PlannedAmounts, espresso: Boolean = false)`. En espresso, el tope es `EspressoConfig.maxDurationMs` (el constructor gana `espressoConfig: EspressoConfig = EspressoConfig()`) y `fun firstDrop(nowMs: Long): Boolean` (nuevo) anota `firstDropMs = now − t0` una sola vez, en `Active`. `val firstDropMs: Long?`. `finishWith` pasa `firstDropMs` a `FinishedBrew`. El gestor arma con `PlannedAmounts(dosis, rendimiento ?: 0.0)`: el rendimiento de la receta escalada o el del plan libre. Iniciar no pasa por la cuenta (D24). El rendimiento escrito al terminar se guarda después con `BrewRepository.updateEspressoSummary` (D40). | El shot se guarda en el acto con el rendimiento previsto, que es lo que pide el spec si el campo se deja vacío, y la pantalla no tiene que esperar al usuario para guardar. |
 
 ### 2.4 Recetas
 
@@ -170,13 +171,13 @@ pregunta del spec, y como "(amplía)" si añaden algo que el spec no dice.
 
 | ID | Tema | Decisión | Motivo |
 |---|---|---|---|
-| D36 | Preparar (concreta §3.8 de la revisión 1; P4) | Sin receta, encima de los campos, `AntSegmented` «Filtrado / Espresso» (`prepare_kind`). En `ui/prepare/FreeBrewInput.kt`: `enum class FreeKind { FILTER, ESPRESSO }`; `data class EspressoFreeInput(doseG = 18.0, yieldG: Double? = null, timeMinS: Int? = null, timeMaxS: Int? = null)`; `parseEspressoDose(text)` (5–30, un decimal), `parseEspressoYield(text)` (5–150, un decimal), `parseShotSeconds(text)` (entero de 5 a 120) y `fun checkEspressoFree(dose: String, yield: String, min: String, max: String): EspressoFreeInput?` (`null` si algo no vale; rendimiento y tiempos vacíos valen; un solo tiempo o `min > max` no vale). `canStartScaleless` gana `espresso: Boolean` y los textos del espresso. `PrepareViewModel` guarda `freeKind` y `espressoFree` en memoria (`MutableStateFlow`), con `setFreeKind(kind)` y `setEspressoFree(input)`, y su `plan` lleva `espresso = EspressoTarget(…)` con Espresso. Con Espresso, «Empezar» y «Empezar sin báscula» exigen `checkEspressoFree != null`. Una receta de espresso escalable usa `parseEspressoDose` para su dosis. `PrepareUiState` gana `freeKind`, `espressoFree`, `cancelledShot` y `val espressoTarget: EspressoTarget?` (el de la receta). | Los mismos rangos que el validador. En memoria y con 18 g al empezar, por decisión del usuario (P4): no se guarda en `BrewSettings` ni viaja en la copia. |
-| D37 | Sesión (concreta §3.8) | `ui/session/EspressoPanels.kt` (nuevo): `EspressoPrepPanel` (paso único con «Tarar» y «Saltar»), `EspressoReadyPanel` (Iniciar y `espresso_ready_hint`), `EspressoActivePanel` (tiempo grande, `rendimiento / objetivo`, ratio en vivo, primeras gotas al detectarse, Terminar y, en Experto, la gráfica), `EspressoScalelessReadyPanel` y `EspressoScalelessActivePanel` (Iniciar, «Primeras gotas» una vez y Terminar). `SessionScreen` los elige con `ui.espresso != null` antes de las ramas actuales. `ScaleUiState` gana `espresso: EspressoUi? = null` con `data class EspressoUi(val phase: EspressoPhase, val doseG: Double?, val target: EspressoTarget?, val firstDropMs: Long?)`; sin báscula, la fase sale de `TimedSession` (`ARMED`, `PUMPING` sin primeras gotas, `EXTRACTING` con ellas, `FINISHED`). `ScaleUiState.targetWaterG` es el rendimiento objetivo. El gestor gana `startShot()`, `markFirstDrops()` y `acknowledgeCancelledShot()`; `finishBrew()`, `endSession()`, `discardSession()`, `restartPrep()` y `closeConnection()` ganan su rama de espresso. | Paneles propios no tocan `PrepPanel` (cuatro pasos) ni `ActivePanel` (dial y etapas). |
+| D36 | Preparar (concreta §3.8 de la revisión 1; P4) | **Cambia en parte con la enmienda 1 (§10.3).** Sin receta, encima de los campos, `AntSegmented` «Filtrado / Espresso» (`prepare_kind`). En `ui/prepare/FreeBrewInput.kt`: `enum class FreeKind { FILTER, ESPRESSO }`; `data class EspressoFreeInput(doseG = 18.0, yieldG: Double? = null, timeMinS: Int? = null, timeMaxS: Int? = null)`; `parseEspressoDose(text)` (5–30, un decimal), `parseEspressoYield(text)` (5–150, un decimal), `parseShotSeconds(text)` (entero de 5 a 120) y `fun checkEspressoFree(dose: String, yield: String, min: String, max: String): EspressoFreeInput?` (`null` si algo no vale; rendimiento y tiempos vacíos valen; un solo tiempo o `min > max` no vale). `canStartScaleless` gana `espresso: Boolean` y los textos del espresso. `PrepareViewModel` guarda `freeKind` y `espressoFree` en memoria (`MutableStateFlow`), con `setFreeKind(kind)` y `setEspressoFree(input)`, y su `plan` lleva `espresso = EspressoTarget(…)` con Espresso. Con Espresso, «Empezar» y «Empezar sin báscula» exigen `checkEspressoFree != null`. Una receta de espresso escalable usa `parseEspressoDose` para su dosis. `PrepareUiState` gana `freeKind`, `espressoFree`, `cancelledShot` y `val espressoTarget: EspressoTarget?` (el de la receta). | Los mismos rangos que el validador. En memoria y con 18 g al empezar, por decisión del usuario (P4): no se guarda en `BrewSettings` ni viaja en la copia. |
+| D37 | Sesión (concreta §3.8) | **Cambia en parte con la enmienda 1 (§10.3).** `ui/session/EspressoPanels.kt` (nuevo): `EspressoPrepPanel` (paso único con «Tarar» y «Saltar»), `EspressoReadyPanel` (Iniciar y `espresso_ready_hint`), `EspressoActivePanel` (tiempo grande, `rendimiento / objetivo`, ratio en vivo, primeras gotas al detectarse, Terminar y, en Experto, la gráfica), `EspressoScalelessReadyPanel` y `EspressoScalelessActivePanel` (Iniciar, «Primeras gotas» una vez y Terminar). `SessionScreen` los elige con `ui.espresso != null` antes de las ramas actuales. `ScaleUiState` gana `espresso: EspressoUi? = null` con `data class EspressoUi(val phase: EspressoPhase, val doseG: Double?, val target: EspressoTarget?, val firstDropMs: Long?)`; sin báscula, la fase sale de `TimedSession` (`ARMED`, `PUMPING` sin primeras gotas, `EXTRACTING` con ellas, `FINISHED`). `ScaleUiState.targetWaterG` es el rendimiento objetivo. El gestor gana `startShot()`, `markFirstDrops()` y `acknowledgeCancelledShot()`; `finishBrew()`, `endSession()`, `discardSession()`, `restartPrep()` y `closeConnection()` ganan su rama de espresso. | Paneles propios no tocan `PrepPanel` (cuatro pasos) ni `ActivePanel` (dial y etapas). |
 | D38 | Gráfica (concreta §3.8) | `brew/ChartAxis.kt`: `fits` y `top` pasan a `internal` sin cambiar su comportamiento, y se añade `object EspressoChartAxis` con tiempo desde 40 s en pasos de 10 s; rendimiento en g `40, 60, 80, 100, 120, 160` y luego `+40`, en oz `1.5, 2, 3, 4, 6` y luego `+2`; flujo en g/s `4, 6, 8, 10` y luego `+2`, en oz/s `0.15, 0.2, 0.3, 0.4` y luego `+0.1`. Mismo límite de llenado (85 %). `ui/scale/BrewChart.kt`: `BrewChart(…, espresso: EspressoOverlay? = null)` con `data class EspressoOverlay(val yieldG: Double?, val timeMinMs: Long?, val timeMaxMs: Long?, val firstDropMs: Long?)` (en gramos; se convierte a la unidad de la báscula al dibujar). Con `espresso`, la escala sale de `EspressoChartAxis` incluyendo el rendimiento objetivo y `timeMaxMs`, se dibujan una línea horizontal (rendimiento), una franja vertical (rango) y una línea vertical discontinua (primeras gotas), y no se dibujan la curva objetivo, la rampa ni las bandas. `drawGridAndLabels(…, timeTickBaseMs: Long = TIME_TICK_BASE_MS)`: el espresso pasa 10 s. | Son los mínimos orientativos del spec (40 s, 40 g, 4 g/s). Reutilizar `fits` y `top` mantiene una sola regla de escalones y `ChartAxisTest` verifica que el filtrado no cambia. |
-| D39 | Básico y Experto (concreta §3.8) | `ExpertFeature` gana, al final: `ESPRESSO_CHART` (gráfica en vivo y del detalle), `ESPRESSO_FIRST_DROP` (primeras gotas en la sesión, el resumen, el detalle y el botón sin báscula), `ESPRESSO_PREINFUSION` (campo del resumen y de la edición, y dato del detalle) y `ESPRESSO_SHOT_RESULT` («En rango / Corto / Largo»). El motivo de fin sigue en `SUMMARY_FINISH_REASON`. En Básico quedan dosis, rendimiento (con el objetivo), ratio y tiempo. | Es la lista del §3.8: en Básico solo dosis, rendimiento, ratio y tiempo. El botón «Primeras gotas» sin báscula solo en Experto es decisión del usuario (P5), recogida en el spec §3.4 y §3.8. |
-| D40 | Resumen y escritura (concreta §3.4 y §3.8) | `ui/session/EspressoSummary.kt` (nuevo), elegido por `SessionScreen` con `ui.espresso != null` en `Finished`: dosis, rendimiento, ratio, tiempo; en Experto, primeras gotas, motivo, resultado y preinfusión (`AntInput` numérico, 0–60). Sin báscula, el campo «Rendimiento» (vacío o con el previsto) y «Guardar». `BrewRepository.updateEspressoSummary(id: Long, preinfusionS: Int?, yieldG: Double?)` (nuevo) → `BrewDao.applyEspressoSummary` (nuevo, `@Transaction`): `UPDATE brews SET preinfusionS = :s WHERE id = :id AND method = 'ESPRESSO'` y, con `yieldG`, `updateScalelessAmounts(id, doseG, yieldG, ratio)` con la dosis guardada. En `ui/session/SessionFormat.kt`: `formatFirstDrops(ms)` y `espressoYieldText(totalWaterG)` («—» con `<= 0.0`). No hay botón de compartir en el resumen de un espresso. | Escribir solo esas columnas no pisa los datos manuales, que se editan aparte con «Añadir detalles». La tarjeta de compartir del shot está fuera de alcance (§1). |
-| D41 | Comparación (concreta §3.7) | `BrewListRow` y `BrewListItem` ganan `method: BrewMethod?`, y la consulta `list` lo selecciona. `ComparePickA.Loaded` gana `espresso: Boolean`. `internal fun comparableCandidates(rows: List<BrewListItem>, aId: Long, aEspresso: Boolean): List<BrewListItem>` (nueva, pura): sin A, sin las de sin báscula y solo las del mismo tipo. `BrewDao.comparableCount(espresso: Boolean)` (sustituye a la actual): `SELECT COUNT(*) FROM brews WHERE scaleless = 0 AND (COALESCE(method, '') = 'ESPRESSO') = :espresso`. `compareScale(series, kind, unit, xMaxMs, espresso: Boolean = false)` usa `EspressoChartAxis` con `espresso`; `BrewCompareViewModel` lo pasa si A y B son espressos. | La lista de selección debe cumplir las dos direcciones del §3.7. `COALESCE` evita que un método `NULL` caiga fuera de los dos lados. |
-| D42 | Lo que se oculta en espresso (amplía) | `SessionOptionsSheet`: «Seguir el objetivo» de la simulación (`hasTarget = ui.target != null && ui.espresso == null`); la acción de compartir del detalle; «Guardar como receta» (D34); `RecipeCurvePreview` en el editor; y los recorridos guiados de la sesión (`sessionTour` devuelve `null` con `ui.espresso != null`). | No tienen sentido con un shot o apuntan a anclas que el panel de espresso no tiene. Simular un shot está fuera de alcance (§1). |
+| D39 | Básico y Experto (concreta §3.8) | **Cambia en parte con la enmienda 1 (§10.3).** `ExpertFeature` gana, al final: `ESPRESSO_CHART` (gráfica en vivo y del detalle), `ESPRESSO_FIRST_DROP` (primeras gotas en la sesión, el resumen, el detalle y el botón sin báscula), `ESPRESSO_PREINFUSION` (campo del resumen y de la edición, y dato del detalle) y `ESPRESSO_SHOT_RESULT` («En rango / Corto / Largo»). El motivo de fin sigue en `SUMMARY_FINISH_REASON`. En Básico quedan dosis, rendimiento (con el objetivo), ratio y tiempo. | Es la lista del §3.8: en Básico solo dosis, rendimiento, ratio y tiempo. El botón «Primeras gotas» sin báscula solo en Experto es decisión del usuario (P5), recogida en el spec §3.4 y §3.8. |
+| D40 | Resumen y escritura (concreta §3.4 y §3.8) | **Cambia en parte con la enmienda 1 (§10.3).** `ui/session/EspressoSummary.kt` (nuevo), elegido por `SessionScreen` con `ui.espresso != null` en `Finished`: dosis, rendimiento, ratio, tiempo; en Experto, primeras gotas, motivo, resultado y preinfusión (`AntInput` numérico, 0–60). Sin báscula, el campo «Rendimiento» (vacío o con el previsto) y «Guardar». `BrewRepository.updateEspressoSummary(id: Long, preinfusionS: Int?, yieldG: Double?)` (nuevo) → `BrewDao.applyEspressoSummary` (nuevo, `@Transaction`): `UPDATE brews SET preinfusionS = :s WHERE id = :id AND method = 'ESPRESSO'` y, con `yieldG`, `updateScalelessAmounts(id, doseG, yieldG, ratio)` con la dosis guardada. En `ui/session/SessionFormat.kt`: `formatFirstDrops(ms)` y `espressoYieldText(totalWaterG)` («—» con `<= 0.0`). No hay botón de compartir en el resumen de un espresso. | Escribir solo esas columnas no pisa los datos manuales, que se editan aparte con «Añadir detalles». La tarjeta de compartir del shot está fuera de alcance (§1). |
+| D41 | Comparación (concreta §3.7) | **Cambia en parte con la enmienda 1 (§10.3).** `BrewListRow` y `BrewListItem` ganan `method: BrewMethod?`, y la consulta `list` lo selecciona. `ComparePickA.Loaded` gana `espresso: Boolean`. `internal fun comparableCandidates(rows: List<BrewListItem>, aId: Long, aEspresso: Boolean): List<BrewListItem>` (nueva, pura): sin A, sin las de sin báscula y solo las del mismo tipo. `BrewDao.comparableCount(espresso: Boolean)` (sustituye a la actual): `SELECT COUNT(*) FROM brews WHERE scaleless = 0 AND (COALESCE(method, '') = 'ESPRESSO') = :espresso`. `compareScale(series, kind, unit, xMaxMs, espresso: Boolean = false)` usa `EspressoChartAxis` con `espresso`; `BrewCompareViewModel` lo pasa si A y B son espressos. | La lista de selección debe cumplir las dos direcciones del §3.7. `COALESCE` evita que un método `NULL` caiga fuera de los dos lados. |
+| D42 | Lo que se oculta en espresso (amplía) | **Cambia en parte con la enmienda 1 (§10.3).** `SessionOptionsSheet`: «Seguir el objetivo» de la simulación (`hasTarget = ui.target != null && ui.espresso == null`); la acción de compartir del detalle; «Guardar como receta» (D34); `RecipeCurvePreview` en el editor; y los recorridos guiados de la sesión (`sessionTour` devuelve `null` con `ui.espresso != null`). | No tienen sentido con un shot o apuntan a anclas que el panel de espresso no tiene. Simular un shot está fuera de alcance (§1). |
 
 ### 2.6 Pruebas
 
@@ -370,6 +371,8 @@ Commit sugerido: `feat(brew): add the espresso shot engine`.
 
 ### F5. `TimedSession` en espresso
 
+**Enmienda 1:** deshecha en E3 (§10.4).
+
 **Objetivo:** el cronómetro del shot sin báscula, con primeras gotas y tope de 120 s.
 
 **Archivos:**
@@ -420,6 +423,8 @@ Commit sugerido: `feat(session): run espresso shots with the scale`.
 
 ### F7. Gestor sin báscula
 
+**Enmienda 1:** deshecha en E3 (§10.4).
+
 **Objetivo:** el espresso cronometrado de SPEC-007.
 
 **Archivos:**
@@ -441,6 +446,8 @@ Commit sugerido: `feat(session): run espresso shots with the scale`.
 Commit sugerido: `feat(session): time espresso shots without the scale`.
 
 ### F8. Preparar
+
+**Enmienda 1:** E1 cambia lo que se ofrece sin báscula y con la báscula sin conectar (§10.4).
 
 **Objetivo:** empezar un espresso desde Preparar, con receta o con la entrada libre, y ver el aviso de cancelación.
 
@@ -465,6 +472,8 @@ Commit sugerido: `feat(session): time espresso shots without the scale`.
 Commit sugerido: `feat(prepare): choose filter or espresso in the free input`.
 
 ### F9. Sesión y gráfica
+
+**Enmienda 1:** E2 borra los paneles sin báscula (§10.4).
 
 **Objetivo:** los paneles del shot, la gráfica con ejes propios y lo que solo se ve en Experto.
 
@@ -497,6 +506,8 @@ Commit sugerido: `feat(session): show the espresso shot with its own chart`.
 
 ### F10. Resumen
 
+**Enmienda 1:** E2 deja solo la preinfusión (§10.4).
+
 **Objetivo:** el resumen del shot, la preinfusión y el rendimiento escrito sin báscula.
 
 **Archivos:**
@@ -523,6 +534,8 @@ La escritura en Room (`applyEspressoSummary`) es una consulta `@Query` sin lógi
 Commit sugerido: `feat(session): summarize espresso shots with their pre-infusion`.
 
 ### F11. Historial
+
+**Enmienda 1:** E4 quita el rendimiento vacío, y E5 corrige la comparación y la fila de un espresso (§10.4).
 
 **Objetivo:** el shot en el detalle, la edición, la lista y la comparación.
 
@@ -646,6 +659,9 @@ Commit sugerido: `feat(settings): set how early the espresso target alert sounds
 
 «—» reutiliza `prepare_empty_value`; «Terminar», `session_finish`; «Tarar» y «Saltar», las del paso 1 actual.
 
+La enmienda 1 borra `espresso_yield_prompt` y `brew_edit_yield`, renombra `espresso_yield_save` y añade cinco cadenas
+(§10.5).
+
 ## 4. Trazabilidad con el §5 del spec
 
 | Criterio | Fase | Prueba |
@@ -660,7 +676,8 @@ Commit sugerido: `feat(settings): set how early the espresso target alert sounds
 | Las recetas de espresso se crean, editan y validan (§3.5) y no se comparten por QR | F2, F12 | `RecipeValidatorTest`, `RecipeTest`, `RecipeEditFormTest`, `RecipeShareCodecTest`, `RecipeSharePromptTest`; E2E §7.4 paso 1 |
 | La comparación de un espresso solo ofrece otros espressos | F11 | `ComparePickFilterTest`, `CompareScaleTest`; E2E §7.4 paso 7 |
 | En Básico solo se ven dosis, rendimiento, ratio y tiempo | F9, F10, F11 | `ExperienceModeTest`; E2E §7.4 paso 8 |
-| Sin báscula: tiempo, primeras gotas opcionales y rendimiento escrito | F5, F7, F10, F11 | `TimedSessionTest`; `ScaleSessionManagerEspressoTest.a scaleless shot…`; `BrewEditFormTest.a scaleless espresso accepts an empty yield`; E2E §7.4 paso 5 |
+| Con «Sin báscula», Preparar no ofrece el espresso (revisión 2) | E1 | `FreeBrewInputTest` (`effectiveFreeKind`, `pickableRecipes`, `pickableBrews`, `startButtons`); E2E §7.4 paso 5a |
+| Con la báscula sin conectar, sin «Empezar sin báscula» y «Empezar» abre la hoja; el gestor no abre un espresso sin báscula (revisión 2) | E1, E3 | `FreeBrewInputTest.startButtons`, `ScaleCardStateTest` (`connectRequest`), `ScaleSessionManagerEspressoTest` (la guarda); E2E §7.4 paso 5b |
 | La copia exporta e importa todo lo nuevo, y una copia antigua se importa sin errores | F3 | `BackupMappingTest`, `BackupArchiveTest.a format 2 archive…`, `SettingsSnapshotTest` |
 | Tests JVM del motor: gotas con y sin botón, picos, `FLOW_STOPPED`, taza retirada, 60 s, `MAX_DURATION`, aviso con varios `N` | F4 | `EspressoSessionTest` (todos los grupos) |
 | Tests JVM de datos: `RecipeValidator`, migración de Room, copia (ida y vuelta y antigua) | F1, F2, F3 | `RecipeValidatorTest`, `MigrationEspressoTest` (D4), `BackupMappingTest`, `BackupArchiveTest` |
@@ -691,8 +708,8 @@ Todas resueltas por el usuario el 2026-12-04, con la propuesta del plan. Las dec
 | P1. Recetas con método Espresso y tramos que ya existen (creadas con el editor actual, de una copia o de un QR antiguo) | Se usan como espresso con el último vertido como rendimiento y sin rango; el editor las abre en formato espresso y quita los tramos al guardar. Un QR antiguo así se rechaza al importarlo. | Spec §3.5 y §4; D32, D33, F2, F12 |
 | P2. Test de la migración | Solo el test JVM (el SQL contra los esquemas exportados). Sin tests instrumentados: `HistoryMigrationTest` solo se actualiza para que compile. | Spec §1 y §5; D4, D44, R7 |
 | P3. Guardar un espresso como receta | Se oculta «Guardar como receta» en los espressos. | Spec §3.5 y §6; D34, F11 |
-| P4. La entrada libre de espresso | Se recuerda solo mientras la app está abierta, con 18 g de dosis inicial. No se persiste. | Spec §3.8; D36, F8 |
-| P5. «Primeras gotas» sin báscula | Solo en Experto. | Spec §3.4 y §3.8; D39, F9 |
+| P4. La entrada libre de espresso | Se recuerda solo mientras la app está abierta, con 18 g de dosis inicial. No se persiste. Desde la enmienda 1, solo con el ajuste «Con báscula» (D46). | Spec §3.8; D36, F8 |
+| P5. «Primeras gotas» sin báscula | Solo en Experto. Sin efecto desde la enmienda 1: el botón desaparece con la variante sin báscula. | Spec §3.4 y §3.8; D39, F9 |
 | P6. Tests más allá del motor y los datos | Sí, en la JVM: el gestor de la sesión y las funciones puras de la interfaz, en las fases que corresponden (F6 y F7: `ScaleSessionManagerEspressoTest`; F8: `FreeBrewInputTest`; F9: `EspressoChartAxisTest`, `SessionToursTest`, `SessionFormatTest`; F10: `SessionFormatTest`; F11: `BrewEditFormTest`, `ComparePickFilterTest`, `CompareScaleTest`; F12: `RecipeEditFormTest`, `RecipeSharePromptTest`). | D43 |
 | P7. Rango de la preinfusión | Segundos enteros de 0 a 60. | Spec §3.6; D7, F11 |
 
@@ -747,7 +764,8 @@ migración queda cubierta solo por D4 (P2). Localizar con `uiautomator dump` (R9
 | 2 | Preparar → conectar la simulada → elegir la receta → Empezar → Tarar | Panel `espresso_ready` con Iniciar y el texto de ayuda. |
 | 3 | En Experto, ⋯ → simular un vertido estable, sin pulsar Iniciar | El vertido simulado (bloom de 9 s a 5 g/s y pausa de 20 s, `SimulatedPour`) hace de shot: empieza con las primeras gotas, la gráfica muestra la línea de 36 g, la franja de 25–30 s y la marca en 0; al pasar de 34 g el aviso suena una vez; en la pausa, fin con «Flow stopped» unos 3 s después de que el peso se quede quieto. Captura. |
 | 4 | Empezar → Tarar → Iniciar → esperar 60 s | Vuelve a Preparar con el aviso de cancelación; el historial no tiene un shot nuevo. |
-| 5 | Quitar la receta → Espresso, 18 g, sin rendimiento → «Empezar sin báscula» → Iniciar → «Primeras gotas» (Experto) → Terminar → escribir 38 → Guardar | El resumen con «—» antes de escribir y 38 g después; el historial muestra 38 g y ratio 1:2,1. |
+| 5a | Ajustes → «Sin báscula» → Preparar, sin receta → abrir el selector de receta (pestañas Recetas y, en Experto, Preparaciones) → ir a la pestaña Recetas | En Preparar no aparece el selector «Filtrado / Espresso» y la entrada es la de filtrado; en el selector no está la receta de espresso del paso 1 ni el shot del paso 3; en la pestaña Recetas, la receta de espresso sí está y se abre. |
+| 5b | Ajustes → «Con báscula» → menú de la tarjeta → Desconectar → Preparar, sin receta → Espresso → «Empezar» → elegir la simulada en la hoja → «Empezar» → Tarar → en Experto, ⋯ → simular un vertido estable → esperar al fin → Listo | Con la báscula desconectada no hay «Empezar sin báscula»; el primer «Empezar» abre la hoja de conexión (no abre la sesión); tras conectar, el segundo abre «Pon la taza y tara». Queda un segundo shot con báscula en el historial, que usa el paso 7. Con Filtrado y la báscula desconectada, «Empezar» sigue deshabilitado con su ayuda y «Empezar sin báscula» sigue ahí. |
 | 6 | Historial → el shot del paso 3 | Detalle con la gráfica, la línea, la franja y la marca, dosis, rendimiento, ratio, tiempo, primeras gotas y «En rango / Corto / Largo». Sin «Guardar como receta». Captura. |
 | 7 | Comparar desde el shot del paso 3, y después desde un filtrado | Desde el espresso solo aparecen espressos con báscula; desde el filtrado, ningún espresso. |
 | 8 | Ajustes → Básico, repetir 2 y 6 | Solo dosis, rendimiento, ratio y tiempo; sin gráfica, primeras gotas, preinfusión ni resultado. Captura. |
@@ -781,8 +799,8 @@ Con el teléfono del usuario, la precisión de la DOT en alta y `adb logcat -s B
 - **Calibración:** los valores de `EspressoConfig` tras la prueba con la DOT (§7.5), en un commit aparte.
 - **Perfiles con pausa** (R4), **compartir el shot como imagen**, **recetas de espresso en el catálogo y por QR**, el
   **modo espresso nativo** (`0x08` modo 3) y **simular un shot** siguen fuera de alcance (§1 del spec).
-- **Comparación:** las filas de `CompareRows` siguen hablando de agua y estabilidad; en dos espressos podrían mostrar
-  rendimiento y primeras gotas.
+- **Comparación:** en dos espressos, la enmienda 1 (E5, D56) cambia el agua por el rendimiento y quita la estabilidad
+  y los vertidos. Sigue fuera mostrar las primeras gotas en la tabla.
 - **README:** una línea de "Modo espresso" en "Qué hace", si el usuario lo quiere.
 
 ## 9. Registro de la implementación (2026-12-04)
@@ -822,3 +840,365 @@ Desviaciones menores respecto al plan (ninguna cambia el comportamiento acordado
 
 Pendiente: el E2E por adb de §7.4 (ver el informe final), la prueba con la DOT real de §7.5 y, si SPEC-014 se fusiona
 antes, la renumeración de la migración de §1.4.
+
+## 10. Enmienda 1: espresso solo con báscula (2026-12-04)
+
+Recoge la revisión 2 del spec y las tres decisiones del usuario del 2026-12-04, tomadas tras implementar F1 a F13:
+
+1. Con el ajuste «Sin báscula», Preparar oculta el selector «Filtrado / Espresso» y no ofrece recetas de espresso. En
+   Recetas siguen visibles y editables.
+2. Con «Con báscula» y la báscula sin conectar, un espresso no ofrece «Empezar sin báscula», y «Empezar» abre la hoja
+   de conexión, la misma que abre hoy la tarjeta con «Conecta tu báscula».
+3. Se quita la variante sin báscula ya implementada, con sus tests y sus cadenas. Nunca se guardó ningún shot sin
+   báscula, así que no hay datos que migrar ni copias que adaptar.
+
+Añade una fase aparte (E5 y E6) con los defectos de la prueba E2E en el móvil, aunque no vienen de la revisión 2.
+
+Punto de partida: `feat/espresso` en `8915bf1` (F1 a F13 y la variante de depuración fusionada). Las rutas y la orden
+`T=dev.josueamaya.pourline` son las del §3. Las reglas no cambian:
+
+- solo tests JVM, filtrados por clase;
+- se compila solo `:app`;
+- `:app:lintDebug` hace de control (20 avisos de base, §9);
+- adb directo para el E2E, sin ARTEMIS;
+- un commit por fase, autorizado por el usuario al aprobar la enmienda (2026-12-04).
+
+### 10.1 Qué se quita
+
+La variante sin báscula vive en estos commits y archivos. F5 y F7 son los últimos commits que tocan sus archivos, y
+ninguna fase posterior los cambió.
+
+| Fase | Commit | Pieza | Destino |
+|---|---|---|---|
+| F5 | `f504f52` | `brew/TimedSession.kt`: `TimedSession(config, espressoConfig)`, `arm(amounts, espresso)`, `firstDrop(nowMs)`, `firstDropMs`, el tope por modo y `FinishedBrew(…, firstDropMs)`; `PlannedAmounts.ratio` con `waterG > 0` | Vuelve a `develop` (E3) |
+| F5 | `f504f52` | `TimedSessionTest`: 6 casos de espresso. `BrewPlanTest`: `planned amounts without yield have no ratio` | Se borran (E3) |
+| F7 | `d91a9fa` | `session/ScaleSessionManager.kt`: `TimedSession(espressoConfig = …)`, `espressoSession`, `ScalelessFrozen.espresso`, `scalelessShotPhase()`, las ramas sin báscula de `targetWaterG` y de `EspressoUi` en `publish()`, `save()` con `scalelessFrozen.espresso`, el objetivo y las cantidades de espresso en `startScalelessSession`, el Iniciar sin cuenta (`startScalelessNow`) y `markFirstDrops()` | Vuelve a F6 (E3) |
+| F7 | `d91a9fa` | `ScaleSessionManagerEspressoTest`: los 5 casos de «Sin báscula (F7)» | Se borran (E3) |
+| F8 | `23bcc20` | `canStartScaleless(…, espresso, yieldText, timeMinText, timeMaxText)` y su llamada en `PrepareScreen` | Vuelve a la firma de `develop` (E1) |
+| F8 | `23bcc20` | `FreeBrewInputTest`: `scaleless espresso can start with a valid free input` y `…cannot start with an invalid free input` | Se borran (E1) |
+| F9 | `43a06bf` | `EspressoScalelessReadyPanel`, `EspressoScalelessActivePanel`, `rangeText` y los tags `espresso_mark_first_drops` y `espresso_plan_range` de ese panel; las dos ramas `ui.scaleless` de `EspressoPanel` (`SessionScreen`) | Se borran (E2) |
+| F9 | `43a06bf` | `SessionToursTest`: la línea `armed(scaleless = true)` de `no session tour in an espresso session` | Se borra la línea (E2) |
+| F10 | `9bac3c1` | `EspressoSummary`: la rama `scaleless` (`summary_scaleless`, los valores de `record`, `summary_yield_input`, `espresso_yield_prompt`), `onSave(preinfusionS, yieldG)`; `espressoYieldText`; `BrewRepository.updateEspressoSummary` y `BrewDao.applyEspressoSummary` | Se borran o se reducen a la preinfusión (E2) |
+| F10 | `9bac3c1` | `SessionFormatTest`: `an empty espresso yield is shown as a dash` | Se borra (E2) |
+| F11 | `fe601cc` | `BrewEditForm`: rendimiento vacío válido (`waterInvalid`, `amounts()` con `0.0`, `from()` con `waterG > 0`); `BrewEditScreen`: la etiqueta `brew_edit_yield`; «—» en `HistoryRow` y en `EspressoFactsCard` | Vuelve a `develop` o se quita (E4) |
+| F11 | `fe601cc` | `BrewEditFormTest`: `a scaleless espresso accepts an empty yield` | Se borra (E4) |
+
+**Se queda**, porque sirve al espresso con báscula o a las reglas de SPEC-007:
+
+- `BrewPlan.espresso`, `FreeKind`, `EspressoFreeInput`, `parseEspressoDose`, `parseEspressoYield`, `parseShotSeconds`,
+  `checkEspressoFree` e `isShotRangeValid`, que usa la entrada libre con báscula.
+- `FinishedBrew.firstDropMs`, que rellena `EspressoSession`.
+- `ExpertFeature.ESPRESSO_FIRST_DROP`, que sigue en la sesión, el resumen y el detalle. Su KDoc pierde «y el botón sin
+  báscula» (E2).
+- La rama `entity.scaleless` de `EspressoBody` (detalle), para una preparación de SPEC-007 cuyo método se cambia a mano
+  a Espresso (spec §4).
+- La regla de exclusión de las preparaciones sin báscula en otras piezas: `comparableCandidates`,
+  `comparableCount(espresso)`, `TargetPickerViewModel.brews` y «Guardar como receta».
+- El rendimiento `takeIf { it > 0 }` de `resolveEspressoBrew`, que es inocuo.
+- El «—» de `YieldValue` (Preparar) y `amountText` (paneles): es el del rendimiento objetivo opcional con báscula, no el
+  de un shot guardado.
+- La migración, la copia de seguridad y `FORMAT_VERSION`.
+
+### 10.2 Decisiones (D45 a D58)
+
+| ID | Tema | Decisión | Motivo |
+|---|---|---|---|
+| D45 | Orden | Primero se cierran las entradas (E1, Preparar), luego se borra la interfaz que queda sin uso (E2), después el gestor y el cronómetro (E3) y al final el historial (E4). Los defectos del móvil van aparte (E5 y E6). | Así cada fase compila. E2 quita las llamadas a `markFirstDrops` y `scalelessStartTimer` desde los paneles de espresso antes de que E3 borre `markFirstDrops`. |
+| D46 | Entrada libre sin báscula (spec §3.4 y §3.8) | En `ui/prepare/FreeBrewInput.kt`: `internal fun effectiveFreeKind(kind: FreeKind, useScale: Boolean): FreeKind` devuelve `FILTER` sin báscula. `PrepareViewModel` lo aplica al `plan` (su `combine` gana `scaleMode.useScale`) y a `PrepareUiState.freeKind`, y también en el valor inicial de `stateIn`. `DoseCard` muestra `AntSegmented` (`prepare_kind`) solo con `ui.useScale`. `freeKind` y `espressoFree` siguen en memoria (P4). | Sin báscula, el plan nunca lleva `espresso` y la pantalla nunca enseña los campos del espresso. Conservar la elección en memoria no cuesta nada, y al volver a «Con báscula» la entrada sigue como estaba. |
+| D47 | Selector de referencia sin báscula (spec §3.4) | `internal fun pickableRecipes(recipes: List<RecipeListItem>, useScale: Boolean): List<RecipeListItem>` y `internal fun pickableBrews(brews: List<BrewListItem>, useScale: Boolean): List<BrewListItem>`, en `FreeBrewInput.kt`. Sin báscula quitan `method == BrewMethod.ESPRESSO`, lo que incluye las recetas heredadas con tramos (D32). `PrepareScreen` filtra lo que pasa a `TargetPicker`. El catálogo no cambia, porque no tiene espressos (spec §1). | `TargetPickerViewModel` vive en la entrada de Scale y no sabe del ajuste; filtrar en la pantalla no cambia su constructor ni `Navigation`. La lista de Recetas usa otro ViewModel y no se toca. |
+| D48 | Botones de empezar (spec §3.4) | `internal enum class StartAction { SCALE, CONNECT, SCALELESS, BLOCKED }`, `internal data class StartButtons(val main: StartAction, val scalelessLink: Boolean)` y `internal fun startButtons(useScale: Boolean, ready: Boolean, espresso: Boolean): StartButtons`, en `FreeBrewInput.kt`. Sin báscula: filtrado → `SCALELESS`, espresso → `BLOCKED` (D50). Con báscula y `ready`: `SCALE`. Con báscula, sin `ready`: espresso → `CONNECT`, filtrado → `BLOCKED` (como hoy). `scalelessLink` es `useScale && !espresso`. `PrepareScreen` llama con `ui.useScale`, `ui.canStart` y `ui.isEspresso`. La validez de lo escrito (`espressoInputOk`, `canStartScaleless`) sigue aparte y se suma a `enabled`. | Una sola tabla, probada en la JVM, en lugar de condiciones repartidas en la pantalla. |
+| D49 | «Empezar» pide conectar (spec §3.4) | `internal enum class ConnectRequest { GRANT_PERMISSIONS, ENABLE_BLUETOOTH, OPEN_SHEET }` e `internal fun connectRequest(card: ScaleCardState): ConnectRequest?`, en `ui/prepare/ScaleCardState.kt`. `NoPermission` → `GRANT_PERMISSIONS`; `BluetoothOff` → `ENABLE_BLUETOOTH`; `NoScale`, `Failed` y `Disconnected` → `OPEN_SHEET`; `Connecting` y `Connected` → `null`. Con `CONNECT`, «Empezar» (`prepare_start`) está habilitado si `connectRequest(ui.card) != null`, sin mirar la validez de lo escrito, y su clic llama a `actions.onGrantPermissions()`, a `actions.onEnableBluetooth()` o pone `sheetOpen = true`. No arranca la sesión al conectar: hay que pulsar «Empezar» otra vez. La ayuda `prepare_start_disabled` sigue debajo mientras no haya `Ready`. | La hoja es la que pide el usuario. Sin permisos o sin Bluetooth, la hoja no puede buscar y mostraría un error, así que antes se pide lo mismo que pide la tarjeta (P9). Arrancar solo al conectar sorprendería, porque el usuario quizá aún no ha puesto la taza. |
+| D50 | Referencia de espresso ya elegida con «Sin báscula» (spec §4 y §6) | Decisión (P8, aprobada el 2026-12-04): Preparar la muestra como hoy (dosis, rendimiento y ratio). «Empezar» (`prepare_start_scaleless`) queda deshabilitado (`BLOCKED`), con el aviso `prepare_espresso_needs_scale` debajo (tag `prepare_start_hint`). La «×» de la fila de receta la quita, como siempre. | La referencia se guarda en `TargetSettings`. Quitarla sola al cambiar el ajuste perdería la elección al volver a «Con báscula», y obligaría a un efecto en el ViewModel que vigile dos flujos. |
+| D51 | Guarda del gestor (spec §3.1 y §3.4) | Al principio de `startScalelessSession(plan)`, tras la guarda de `Active` y antes de tocar nada: `val goal = if (state.target != null) state.target.espresso else plan.espresso`; si `goal != null`, `return` sin error ni aviso. Es la regla de `startSession` (D22): la referencia manda sobre la entrada libre. | Es la segunda barrera, por si algo llama al gestor sin pasar por Preparar (`restartPrep` reabre con el mismo plan). Con la regla de D22, una receta de filtrado elegida con la entrada libre en Espresso sigue abriendo un filtrado sin báscula. |
+| D52 | Deshacer F7 y F5 | `git revert --no-commit d91a9fa f504f52`, en ese orden, más la guarda de D51 y sus tests, en un solo commit. Tras el revert, `TimedSession.kt`, `TimedSessionTest.kt` y `BrewPlanTest.kt` quedan iguales que en `develop`. `PlannedAmounts.ratio` vuelve a `doseG?.takeIf { it > 0 }?.let { waterG / it }`. | Ninguna fase posterior tocó esos cinco archivos, así que el revert es limpio y deja el gestor exactamente como en F6. El `ratio` de antes es equivalente para un filtrado, que nunca tiene `waterG = 0` (D8). |
+| D53 | Resumen: solo la preinfusión | `EspressoSummary` pierde la rama `scaleless` y el parámetro `record`, que solo la usaba. Toma la dosis de `shot.doseG` y el rendimiento y el ratio de `summary`. `editable = showPreinfusion`; `onSave: (preinfusionS: Int) -> Unit`, habilitado con `saved is SavedBrew.Saved && preinfusionS != null && !written`. `BrewRepository.updatePreinfusion(id: Long, preinfusionS: Int)` sustituye a `updateEspressoSummary`. `BrewDao.applyEspressoSummary` se borra y `updatePreinfusion` deja de ser `protected`. `espresso_yield_save` pasa a ser `espresso_preinfusion_save` (mismo texto) y el tag `summary_yield_save` pasa a ser `summary_preinfusion_save`. | El botón ya solo guarda la preinfusión. Un nombre que hable de rendimiento confundiría. Cada pantalla del proyecto tiene su propio «Guardar». |
+| D54 | Edición y lista del historial | `BrewEditForm` vuelve a las reglas de `develop` para el agua (`waterInvalid = scaleless && parseBrewWater(water) == null`, `amounts()` y `from()`). `isEspresso` se queda solo para la preinfusión. `BrewEditScreen` usa siempre `brew_edit_water`. `HistoryRow` y `EspressoFactsCard` muestran el rendimiento como un peso más, y el ratio con `finalRatio?.let`. | Ya no hay rendimiento vacío. Una preparación sin báscula es un filtrado de origen, aunque se le cambie el método a mano, y sigue pidiendo su agua. |
+| D55 | Editor de recetas: textos de espresso (defectos 1 y 4) | En `ui/recipes/RecipeFormatters.kt`: `@StringRes internal fun recipeTotalsRes(espresso: Boolean, ratio: Boolean, time: Boolean): Int`. En espresso devuelve `recipe_edit_totals_espresso` o `recipe_edit_totals_yield` (sin tiempo, porque `totalDurationMs()` es `null`). Si no, devuelve las cuatro de hoy. `RecipeEditScreen.Totals` la usa para el texto y la descripción. «Generar con el método 4:6» se muestra con `onOpenFourSix != null && !form.isEspresso`. | Causa del defecto 1: `Totals` usa siempre «Agua total…», aunque `RecipeEditForm.totalWaterG()` devuelve el rendimiento en espresso. Causa del defecto 4: el botón solo mira `onOpenFourSix`, que `Navigation` pasa al crear una receta (`key.id == null`), no el método; al reabrirla ya no es nueva y no sale. El 4:6 genera una receta de filtrado. |
+| D56 | Comparación de dos espressos (defecto 2) | En `CompareRows.kt`: `CompareMetric.YIELD` (nuevo) e `internal fun bothEspresso(a: BrewRecord, b: BrewRecord): Boolean`, que es la regla de D41, ahora en un solo sitio. `compareRows(a, b)`, con `bothEspresso`, da `TOTAL_TIME`, `YIELD`, `DOSE`, `RATIO`, `AVG_FLOW` y `MAX_FLOW`, sin `STABILITY` ni `POURS`. `BrewCompareScreen` usa `bothEspresso` para los ejes. `labelRes()`: `YIELD` → `espresso_yield`. `formatValue` y `formatDiff` tratan `YIELD` como `TOTAL_WATER`. Las tarjetas de gráfica usan `compare_yield_title` y `compare_yield_description`. Decisión (P10, aprobada el 2026-12-04): la acción de compartir se oculta cuando `bothEspresso`, como en el detalle (D42), y `CompareShareCard` no cambia. | Causa: `compareRows` siempre da `TOTAL_WATER` («Agua total»), `STABILITY` («—» en un espresso) y `POURS` (0), y los títulos de las gráficas son fijos («Agua»). La imagen de comparación saldría con «Agua» y los ejes del filtrado, y compartir un shot como imagen está fuera de alcance (spec §1). |
+| D57 | Fila del historial (defecto 3) | En `ui/history/HistoryRow.kt`: `internal fun showsStability(item: BrewListItem): Boolean = item.method != BrewMethod.ESPRESSO`. La etiqueta de estabilidad, y con ella `history_row_no_score`, sale solo si es `true`. La etiqueta del ajuste no cambia, porque `fitScore` es `null` en un espresso. | Causa: `HistoryRow` muestra «Sin puntuación» siempre que `stabilityScore` es `null`, y `EspressoSession` no calcula estabilidad (spec §3.3). |
+| D58 | Vertido simulado (defecto 5, solo en depuración) | Opción A: el vertido simulado acaba con la sesión. `SimulatedScaleConnection.stopPour()` (nuevo, `suspend`, `lock.withLock { pour = null }`). El peso se queda y el flujo decae como al acabar un guion. En `ScaleSessionManager`, `private fun stopSimulatedPour()` hace `(connection.value as? SimulatedScaleConnection)?.let { sim -> scope.launch { sim.stopPour() } }`, y se llama en `handle()` cuando hay `Finished` o `Cancelled` y en `discardSession()`, para filtrado y espresso. | Causa: `simulatePour(STABLE)` corre `SimulatedPour` entero: 9 s de bloom, 20 s de pausa y 4 g/s hasta 250 g. El shot termina con `FLOW_STOPPED` a los pocos segundos de entrar en la pausa, y aún quedan unos 16 s de pausa y unos 50 s de vertido (en el móvil se vieron unos 80 s). Si en ese rato se abre otra sesión y se tara, la subida pasa de `firstDropMinG` y el shot armado arranca solo. La opción B (parar al abrir una sesión) deja subir el peso bajo el resumen. La opción C (solo documentarlo) rompe el E2E, porque §7.4 encadena el paso 3 y el 4. La simulada solo existe en las builds de depuración (`da8aa71`). |
+
+### 10.3 Decisiones anteriores que cambian
+
+| Decisión | Cambio |
+|---|---|
+| D8 | Sin efecto: no hay rendimiento vacío. |
+| D24 | El Iniciar sin cuenta es solo el de la sesión con báscula (`startShot()`). |
+| D29 | Sin efecto: `TimedSession` vuelve a ser solo de filtrado. |
+| D36 | `canStartScaleless` pierde el espresso. «Empezar sin báscula» no se ofrece en espresso (D48). El selector solo sale con báscula (D46). |
+| D37 | Sin `EspressoScalelessReadyPanel`, `EspressoScalelessActivePanel` ni `markFirstDrops()`. La fase de `EspressoUi` sale solo de `EspressoSession`. |
+| D39 | `ESPRESSO_FIRST_DROP` ya no gobierna ningún botón sin báscula. P5 queda sin efecto. |
+| D40 | Sin campo de rendimiento ni `espressoYieldText`. `updateEspressoSummary` pasa a ser `updatePreinfusion` (D53). |
+| D41 | La regla «A y B son espressos» pasa a `bothEspresso` (D56). |
+| D42 | Se añade: la comparación de dos espressos no se comparte como imagen (D56, P10). |
+
+### 10.4 Fases
+
+Orden: E0 → E1 → … → E7. E2 necesita E1, E3 necesita E2 y E5 va tras E4 (las dos tocan `HistoryRow`). E6 no depende de
+ninguna.
+
+| Fase | Contenido | Tamaño |
+|---|---|---|
+| E0 | Línea base en `8915bf1` | S |
+| E1 | Preparar: el espresso solo con báscula | M |
+| E2 | Sesión y resumen sin la variante sin báscula | M |
+| E3 | Gestor y cronómetro: deshacer F7 y F5, con la guarda | S |
+| E4 | Historial sin rendimiento vacío | S |
+| E5 | Textos e interfaz de espresso (defectos 1 a 4 del móvil) | M |
+| E6 | Báscula simulada: el vertido acaba con la sesión (defecto 5) | S |
+| E7 | Verificación | S |
+
+#### E0. Línea base
+
+**Objetivo:** el punto de partida de las clases que se tocan, sin cambiar código.
+
+1. `./gradlew :app:testDebugUnitTest --tests "$T.brew.TimedSessionTest" --tests "$T.session.BrewPlanTest" --tests "$T.session.ScaleSessionManagerEspressoTest" --tests "$T.session.ScaleSessionManagerScalelessTest" --tests "$T.session.ScaleSessionManagerCountdownTest" --tests "$T.ui.prepare.FreeBrewInputTest" --tests "$T.ui.prepare.ScaleCardStateTest" --tests "$T.ui.session.*" --tests "$T.settings.ExperienceModeTest" --tests "$T.ui.history.*" --tests "$T.ui.recipes.RecipeEditFormTest" --tests "$T.sim.SimulatedScaleDeviceTest"`.
+2. `./gradlew :app:lintDebug`: los 20 avisos del §9.
+3. `git log --oneline 8915bf1..HEAD -- app/src/main/kotlin/dev/josueamaya/pourline/brew/TimedSession.kt app/src/main/kotlin/dev/josueamaya/pourline/session/ScaleSessionManager.kt app/src/test/kotlin/dev/josueamaya/pourline/brew/TimedSessionTest.kt app/src/test/kotlin/dev/josueamaya/pourline/session/BrewPlanTest.kt app/src/test/kotlin/dev/josueamaya/pourline/session/ScaleSessionManagerEspressoTest.kt` vacío (R10).
+
+Sin commit.
+
+#### E1. Preparar: el espresso solo con báscula
+
+**Objetivo:** con «Sin báscula» no se ofrece el espresso; con la báscula sin conectar, un espresso pide conectarla.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `ui/prepare/FreeBrewInput.kt` | `canStartScaleless(hasTarget, doseText, ratioText, recipeDoseText = null)` como en `develop` (`git show develop:app/src/main/kotlin/dev/josueamaya/pourline/ui/prepare/FreeBrewInput.kt`), sin el párrafo del espresso en su KDoc. Nuevas: `effectiveFreeKind` (D46), `pickableRecipes` y `pickableBrews` (D47), y `StartAction`, `StartButtons` y `startButtons` (D48). |
+| `ui/prepare/ScaleCardState.kt` | `ConnectRequest` y `connectRequest(card)` (D49). |
+| `ui/prepare/PrepareViewModel.kt` | `plan` con `scaleMode.useScale` y `effectiveFreeKind`; `build(…)` y el valor inicial con el tipo efectivo (D46). |
+| `ui/prepare/PrepareScreen.kt` | El selector solo con báscula. Los botones según `startButtons` y `connectRequest` (D48 a D50). El enlace `prepare_start_scaleless` solo con `scalelessLink`. La llamada a `canStartScaleless` sin los argumentos del espresso, con `doseText`. `TargetPicker` con `pickableRecipes` y `pickableBrews`. El KDoc de `PrepareScreen` con la regla del espresso. |
+| `values/strings.xml`, `values-en/strings.xml` | `prepare_espresso_needs_scale` (§10.5). |
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../ui/prepare/FreeBrewInputTest.kt` | Se borran `` `scaleless espresso can start with a valid free input` `` y `` `scaleless espresso cannot start with an invalid free input` ``. Nuevos: `` `the start buttons follow the scale mode, the connection and the kind` `` (las seis combinaciones de D48: sin báscula, filtrado → `SCALELESS` y espresso → `BLOCKED`, los dos sin enlace; con báscula y `Ready` → `SCALE`, con enlace solo en filtrado; con báscula sin `Ready`, espresso → `CONNECT` sin enlace y filtrado → `BLOCKED` con enlace). `` `without the scale the free input is always filter` ``. `` `without the scale no espresso recipe or brew is offered` `` (con báscula pasan todas; sin ella se quitan las de `ESPRESSO`, también una heredada con tramos; las de método `null` se quedan). Los de `parseEspresso*`, `checkEspressoFree` y el filtrado no cambian. |
+| `test/.../ui/prepare/ScaleCardStateTest.kt` | Nuevo: `connectRequestFollowsTheCard` (los siete estados). |
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` y
+`./gradlew :app:testDebugUnitTest --tests "$T.ui.prepare.FreeBrewInputTest" --tests "$T.ui.prepare.ScaleCardStateTest"`.
+
+Commit sugerido: `feat(prepare): offer espresso only with the scale`.
+
+#### E2. Sesión y resumen sin la variante sin báscula
+
+**Objetivo:** borrar los paneles y el rendimiento escrito, que desde E1 no se alcanzan.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `ui/session/EspressoPanels.kt` | Se borran `EspressoScalelessReadyPanel`, `EspressoScalelessActivePanel` y `rangeText`, y los imports que queden sin uso. |
+| `ui/session/SessionScreen.kt` | `EspressoPanel` sin las dos ramas `ui.scaleless`. Su KDoc queda «según su fase». La llamada a `EspressoSummary` queda sin `record` y con `onSave = { s -> saved?.let { scope.launch { brews.updatePreinfusion(it.id, s) } } }`. |
+| `ui/session/EspressoSummary.kt` | D53. El KDoc sin la frase «Sin báscula, el rendimiento previsto se puede corregir». |
+| `ui/session/SessionFormat.kt` | Se borra `espressoYieldText`. |
+| `history/BrewRepository.kt`, `history/BrewDao.kt` | `updatePreinfusion` y se borra `applyEspressoSummary` (D53). |
+| `settings/ExperienceMode.kt` | El KDoc de `ESPRESSO_FIRST_DROP`. |
+| `values/strings.xml`, `values-en/strings.xml` | Se borra `espresso_yield_prompt` y se renombra `espresso_yield_save` (§10.5). |
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../ui/session/SessionFormatTest.kt` | Se borra `` `an empty espresso yield is shown as a dash` ``. |
+| `test/.../ui/session/SessionToursTest.kt` | En `` `no session tour in an espresso session` `` se borra la línea con `armed(scaleless = true)`. |
+| `test/.../settings/ExperienceModeTest.kt` | Sin cambios; debe pasar igual. |
+
+La escritura de la preinfusión es una `@Query` sin lógica. Se comprueba en el E2E (E7.5), como en F10.
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` y
+`./gradlew :app:testDebugUnitTest --tests "$T.ui.session.*" --tests "$T.settings.ExperienceModeTest"`.
+
+Commit sugerido: `refactor(session): drop the scaleless espresso panels and yield prompt`.
+
+#### E3. Gestor y cronómetro
+
+**Objetivo:** el gestor y `TimedSession` sin espresso, y el gestor rechaza un espresso sin báscula.
+
+**Pasos:**
+
+1. Comprobar E0.3 otra vez y hacer `git revert --no-commit d91a9fa f504f52` (D52).
+2. Añadir la guarda de D51 en `startScalelessSession` y una línea en su KDoc.
+3. Añadir los tests nuevos.
+
+**Archivos:** los que deshace el revert (§10.1: `brew/TimedSession.kt`, `session/ScaleSessionManager.kt` y sus tres
+tests) y la guarda en `session/ScaleSessionManager.kt`.
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../brew/TimedSessionTest.kt`, `test/.../session/BrewPlanTest.kt` | El revert los deja como en `develop`. |
+| `test/.../session/ScaleSessionManagerEspressoTest.kt` | El revert borra los 5 casos de F7. Nuevos: `` `the free espresso input never opens without the scale` `` (`startScalelessSession(freePlan)` deja `hasSession == false` y `scaleless == false`, y no guarda nada). `` `an espresso reference never opens without the scale` `` (con `selectEspressoRecipe()` y un plan de filtrado; y con un espresso del historial como referencia, como en `` `repeating an espresso brew…` ``). `` `a filter recipe opens without the scale even with the free espresso input` `` (`v60Classic()` elegida y `freePlan`: `scaleless == true`, `espresso == null`). |
+| `test/.../session/ScaleSessionManagerScalelessTest.kt`, `ScaleSessionManagerCountdownTest.kt` | Sin cambios; deben pasar igual. |
+
+**Verificación:** `./gradlew :app:compileDebugKotlin`,
+`./gradlew :app:testDebugUnitTest --tests "$T.brew.TimedSessionTest" --tests "$T.session.BrewPlanTest" --tests "$T.session.ScaleSessionManagerEspressoTest" --tests "$T.session.ScaleSessionManagerScalelessTest" --tests "$T.session.ScaleSessionManagerCountdownTest"`
+y `git diff develop -- app/src/main/kotlin/dev/josueamaya/pourline/brew/TimedSession.kt app/src/test/kotlin/dev/josueamaya/pourline/brew/TimedSessionTest.kt app/src/test/kotlin/dev/josueamaya/pourline/session/BrewPlanTest.kt`
+vacío.
+
+Commit sugerido: `feat(session): require the scale for espresso shots`.
+
+#### E4. Historial sin rendimiento vacío
+
+**Objetivo:** la edición y la lista del historial sin el caso del rendimiento vacío.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `ui/history/BrewEditForm.kt` | D54. Los KDoc de `isEspresso` («hay preinfusión») y `waterInvalid`. |
+| `ui/history/BrewEditScreen.kt` | La etiqueta `brew_edit_water` siempre. |
+| `ui/history/HistoryRow.kt` | El texto del agua como en `develop`, sin «—». |
+| `ui/history/BrewFactsCard.kt` | `EspressoFactsCard`: el rendimiento con `grams(entity.totalWaterG)`, el ratio con `finalRatio?.let`, y el KDoc sin «—». |
+| `values/strings.xml`, `values-en/strings.xml` | Se borra `brew_edit_yield`. |
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../ui/history/BrewEditFormTest.kt` | Se borra `` `a scaleless espresso accepts an empty yield` ``. `` `a scaleless filter brew still requires water` `` pasa a ser `` `a scaleless brew requires water whatever its method` ``: añade el método `ESPRESSO` con el agua vacía (no vale, `amounts() == null`). `` `preinfusion accepts whole seconds from 0 to 60` `` no cambia. |
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` y
+`./gradlew :app:testDebugUnitTest --tests "$T.ui.history.*"`.
+
+Commit sugerido: `refactor(history): drop the empty espresso yield`.
+
+#### E5. Textos e interfaz de espresso
+
+**Objetivo:** los defectos 1 a 4 de la prueba E2E en el móvil.
+
+| # | Defecto | Causa | Arreglo |
+|---|---|---|---|
+| 1 | El editor, en formato espresso, dice «Agua total 36 g · Ratio 1:2.0» | `RecipeEditScreen.Totals` usa siempre `recipe_edit_totals*` | D55: `recipeTotalsRes` y dos cadenas con «Rendimiento» |
+| 2 | La comparación de espressos dice «Agua» | `compareRows` y los títulos de las gráficas son los del filtrado | D56 |
+| 3 | Las filas del historial de los espressos muestran «Sin puntuación» | `HistoryRow` muestra `history_row_no_score` sin estabilidad, y un espresso nunca la tiene | D57 |
+| 4 | En una receta nueva, tras elegir Espresso, sigue «Generar con el método 4:6» | La condición del botón no mira el método | D55: `onOpenFourSix != null && !form.isEspresso` |
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `ui/recipes/RecipeFormatters.kt` | `recipeTotalsRes` (D55). |
+| `ui/recipes/RecipeEditScreen.kt` | `Totals` con `recipeTotalsRes`; el botón 4:6 con `!form.isEspresso`; el KDoc de `onOpenFourSix`. |
+| `ui/history/CompareRows.kt` | `CompareMetric.YIELD`, `bothEspresso` y las filas de un espresso (D56). |
+| `ui/history/BrewCompareScreen.kt` | `bothEspresso` para los ejes, los títulos y la acción de compartir; `labelRes`, `formatValue` y `formatDiff` con `YIELD` (D56). |
+| `ui/history/HistoryRow.kt` | `showsStability` (D57). |
+| `values/strings.xml`, `values-en/strings.xml` | `recipe_edit_totals_espresso`, `recipe_edit_totals_yield`, `compare_yield_title` y `compare_yield_description` (§10.5). |
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../ui/recipes/RecipeEditFormTest.kt` | `` `the totals line says yield in an espresso` `` (`recipeTotalsRes` con espresso, con y sin ratio, y las cuatro del filtrado sin cambios). |
+| `test/.../ui/history/CompareRowsTest.kt` | `` `two espressos compare yield without stability or pours` ``. `` `an espresso against a filter keeps the filter rows` ``. Los seis de hoy no cambian. |
+| `test/.../ui/history/HistoryRowTest.kt` (nuevo) | `` `an espresso row has no stability tag` `` y `` `a filter row keeps it` `` (`BrewListItem` como en `ComparePickFilterTest`). |
+
+El botón 4:6 es una condición de la pantalla sobre `isEspresso`, que ya está probado. Se comprueba en el E2E (§7.4,
+paso 1).
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` y
+`./gradlew :app:testDebugUnitTest --tests "$T.ui.recipes.RecipeEditFormTest" --tests "$T.ui.history.*"`.
+
+Commit sugerido: `fix: label espresso yield and hide filter-only details`.
+
+#### E6. Báscula simulada: el vertido acaba con la sesión
+
+**Objetivo:** el defecto 5. Tras un shot simulado, el vertido sigue unos 80 s y arranca un shot espurio en la sesión
+siguiente.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `sim/SimulatedScaleConnection.kt` | `stopPour()` (D58). |
+| `session/ScaleSessionManager.kt` | `stopSimulatedPour()` y sus dos llamadas (D58). |
+
+**Tests:**
+
+| Archivo | Casos |
+|---|---|
+| `test/.../sim/SimulatedScaleDeviceTest.kt` | `` `stopping the pour keeps the weight` ``: conectar, `simulatePour(PourProfile.STABLE)`, esperar a más de 1 g con un colector propio de `ScaleMessage.Weight`, `stopPour()`, y el peso leído 500 ms después es el mismo (±0,05 g). Un `simulatePour` posterior vuelve a verter. |
+| `test/.../session/ScaleSessionManagerEspressoTest.kt` | Sin cambios; debe pasar igual. |
+
+La llamada del gestor no se puede probar en la JVM: `SimulatedScaleConnection` corre en `Dispatchers.Default` y los
+tests del gestor usan una conexión falsa. Se comprueba en el E2E (§7.4, pasos 3 y 4 seguidos).
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` y
+`./gradlew :app:testDebugUnitTest --tests "$T.sim.SimulatedScaleDeviceTest" --tests "$T.session.ScaleSessionManagerEspressoTest"`.
+
+Commit sugerido: `fix(sim): stop the simulated pour when the session ends`.
+
+#### E7. Verificación
+
+1. Todos los tests de E0 en una sola orden (`ui.history.*` ya incluye `HistoryRowTest`). Se comparan con E0: solo
+   cambian los casos que borran o añaden E1 a E6.
+2. `./gradlew :app:compileDebugAndroidTestKotlin`.
+3. `./gradlew :app:lintDebug`: los 20 avisos de base, sin nuevos; `UnusedResources`, `MissingTranslation` y
+   `ExtraTranslation` a cero en las cadenas del §10.5.
+4. `git grep -nE "markFirstDrops|EspressoScaleless|espressoYieldText|applyEspressoSummary|updateEspressoSummary|espresso_yield_prompt|espresso_yield_save|summary_yield_input|summary_yield_save|brew_edit_yield|espresso_mark_first_drops|firstDrop\(" -- app/src`
+   vacío.
+5. E2E por adb del §7.4, con los pasos 5a y 5b nuevos, y además:
+   - el paso 1 sin el botón 4:6 tras elegir Espresso y con «Rendimiento 36 g · Ratio 1:2.0»;
+   - los pasos 3 y 4 seguidos, sin un shot espurio en el 4;
+   - en el resumen del paso 3, en Experto, 8 s de preinfusión → Guardar, y el detalle del paso 6 la muestra;
+   - el paso 6 con la fila del historial sin «Sin puntuación»;
+   - el paso 7 con «Rendimiento» en la tabla y en la gráfica, sin estabilidad, sin vertidos y sin compartir.
+6. Anotar en un «Registro de la enmienda» al final de este §10 las cifras y las desviaciones. Pasar el estado del spec
+   a lo que corresponda.
+
+Commit sugerido: `docs(spec): record the espresso scale-only amendment`.
+
+### 10.5 Cadenas (`values` / `values-en`)
+
+| Clave | Cambio | Español | Inglés |
+|---|---|---|---|
+| `espresso_yield_prompt` | Se borra (E2) | | |
+| `espresso_yield_save` → `espresso_preinfusion_save` | Se renombra (E2) | Guardar | Save |
+| `brew_edit_yield` | Se borra (E4) | | |
+| `prepare_espresso_needs_scale` | Nueva (E1) | El espresso necesita la báscula. Elige otra receta o cambia a «Con báscula» en Ajustes. | Espresso needs the scale. Choose another recipe or switch to “With scale” in Settings. |
+| `recipe_edit_totals_espresso` | Nueva (E5) | Rendimiento %1$s g · Ratio 1:%2$s | Yield %1$s g · Ratio 1:%2$s |
+| `recipe_edit_totals_yield` | Nueva (E5) | Rendimiento %1$s g | Yield %1$s g |
+| `compare_yield_title` | Nueva (E5) | Rendimiento | Yield |
+| `compare_yield_description` | Nueva (E5) | Rendimiento de los shots A y B, en %1$s | Yield of shots A and B, in %1$s |
+
+P8 se resolvió conservando la referencia, así que `prepare_espresso_needs_scale` hace falta.
+
+### 10.6 Trazabilidad
+
+| Criterio (spec §5, revisión 2) o defecto | Fase | Prueba |
+|---|---|---|
+| Con «Sin báscula», Preparar no ofrece el espresso | E1 | `FreeBrewInputTest` (`effectiveFreeKind`, `pickableRecipes`, `pickableBrews`, `startButtons`); E2E §7.4 paso 5a |
+| Con la báscula sin conectar, sin «Empezar sin báscula» y «Empezar» abre la hoja; el gestor no abre un espresso sin báscula | E1, E3 | `FreeBrewInputTest.startButtons`, `ScaleCardStateTest.connectRequestFollowsTheCard`, los tres tests nuevos de `ScaleSessionManagerEspressoTest`; E2E §7.4 paso 5b |
+| Desde Preparar se inicia un espresso con receta y con la entrada libre (sigue) | E1, E3 | Los tests de F6 de `ScaleSessionManagerEspressoTest` sin cambios; E2E §7.4 pasos 2 y 5b |
+| En Básico solo dosis, rendimiento, ratio y tiempo (sigue) | E2 | `ExperienceModeTest`; E2E §7.4 paso 8 |
+| Solo los tests del spec y lint limpio | Todas | Cada fase filtra por clase; E7 |
+| Defectos 1 y 4 (editor de recetas) | E5 | `RecipeEditFormTest`; E2E §7.4 paso 1 |
+| Defecto 2 (comparación) | E5 | `CompareRowsTest`; E2E §7.4 paso 7 |
+| Defecto 3 (fila del historial) | E5 | `HistoryRowTest`; E2E §7.4 paso 6 |
+| Defecto 5 (vertido simulado) | E6 | `SimulatedScaleDeviceTest`; E2E §7.4 pasos 3 y 4 seguidos |
+
+### 10.7 Riesgos
+
+| ID | Riesgo | Mitigación |
+|---|---|---|
+| R10 | El revert de E3 choca si algo tocó esos archivos después de `8915bf1`. | E0.3 y E3.1 lo comprueban. Si choca, se quitan a mano las piezas de §10.1 y se exige `git diff develop` vacío en `TimedSession.kt` y sus dos tests. |
+| R11 | Una referencia de espresso guardada en `TargetSettings` sigue elegida al pasar a «Sin báscula». | D50: «Empezar» deshabilitado con el aviso, sin tocar la referencia; la guarda de D51 por debajo. P8 (aprobada) lo confirma. |
+| R12 | El paso `prepare.start_scaleless` del recorrido de Preparar no tiene ancla con un espresso y báscula. | `pendingSteps` salta los pasos sin ancla y lo enseña otra vez después; no hay que cambiar `Tours`. |
+| R13 | Conflictos al fusionar con SPEC-014: `feat/beverage-yield` (`7afaea0`) también toca `BrewEditForm`, `BrewEditScreen`, `BrewEditViewModel`, `BrewFactsCard` y las cadenas. | E4 acerca `BrewEditForm` a `develop` y reduce el choque. Quien se fusione segundo lo resuelve, como en el §1.4. |
+| R14 | Parar el vertido simulado al acabar la sesión cambia también la simulación de un filtrado. | Solo en depuración. Un filtrado no termina mientras el guion vierte, salvo con Terminar o el tope, y ahí también conviene pararlo. |
+| R15 | Ocultar compartir en la comparación de dos espressos quita algo que funcionaba, aunque con «Agua» y los ejes del filtrado. | Es la decisión de P10 (aprobada el 2026-12-04). La alternativa descartada era adaptar `CompareShareCard` (`YIELD` en `SHARED_METRICS` y los ejes del espresso). |
+
+### 10.8 Preguntas para el usuario
+
+Las tres resueltas por el usuario el 2026-12-04, con la propuesta del plan:
+
+| Pregunta | Decisión | Dónde queda |
+|---|---|---|
+| P8. Con «Sin báscula» y una receta de espresso (o un espresso del historial) elegida antes de cambiar el ajuste | Resuelta: se conserva. «Empezar» queda deshabilitado con «El espresso necesita la báscula…», y la «×» la quita. La alternativa descartada era quitarla de la selección al cambiar el ajuste. | Spec §4 y §6; D50 |
+| P9. «Empezar» con la báscula sin conectar | Resuelta: solo en espresso; el filtrado queda como hoy. Sin permisos o con el Bluetooth apagado, pide eso antes (como la tarjeta), y mientras conecta queda deshabilitado. La alternativa descartada era abrir siempre la hoja. | Spec §3.4; D49 |
+| P10. Compartir la comparación de dos espressos | Resuelta: se oculta, como en el detalle de un shot. La alternativa descartada era adaptar la imagen de comparación al rendimiento y a los ejes del espresso. | D56, R15 |

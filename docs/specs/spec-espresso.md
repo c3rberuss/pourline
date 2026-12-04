@@ -2,13 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Aprobado, plan aprobado (2026-12-04), en implementación |
+| Estado | Aprobado, en implementación. Enmienda 1 (solo con báscula, revisión 2) aprobada el 2026-12-04, con commits por fase |
 | Fecha | 2026-12-04 |
 | Rama | `feat/espresso` (desde `develop` 4c7620f) |
 | Deriva de | Mejora 8 de la lista acordada tras comparar con la app oficial `com.timemore.blackmirror` |
-| Módulos afectados | `:app`: `brew` (`EspressoSession` nueva, `BrewModels`), `session` (`ScaleSessionManager`, `TimedSession`), `recipe` (`Recipe`, `RecipeEntities`, `RecipeValidator`, `recipe/share`), `history` (entidad, migración), `backup`, `settings` (`BrewSettings`), `ui/prepare` (`FreeBrewInput`), `ui/session`, `ui/scale` (gráfica), `ui/recipes`, `ui/history` |
+| Módulos afectados | `:app`: `brew` (`EspressoSession` nueva, `BrewModels`), `session` (`ScaleSessionManager`), `recipe` (`Recipe`, `RecipeEntities`, `RecipeValidator`, `recipe/share`), `history` (entidad, migración), `backup`, `settings` (`BrewSettings`), `ui/prepare` (`FreeBrewInput`, `PrepareScreen`), `ui/session`, `ui/scale` (gráfica), `ui/recipes`, `ui/history` |
 | Specs relacionados | [SPEC-001](spec-grafica-vertido.md) (gráfica de vertido), [SPEC-002](spec-historial.md) (historial y comparación), [SPEC-005](spec-navegacion-modos.md) (modos Básico y Experto), [SPEC-007](spec-sin-bascula.md) (preparar sin báscula), [SPEC-011](spec-exportar-datos.md) (copia de seguridad), [SPEC-014](spec-ratio-rendimiento.md) (también sube la versión de la base de datos) |
 | Revisión 1 | 2026-12-04. Recoge las respuestas del usuario a las preguntas del plan ([`plan-espresso.md`](plan-espresso.md), P1 a P7) y las correcciones que salieron al recorrer el código: las recetas con método Espresso y pasos que ya existen se tratan como espresso; la migración se prueba solo en la JVM; sin báscula, el rendimiento vacío se guarda como 0; la regla del rendimiento con la taza retirada (`CUP_REMOVED`); un QR antiguo con método Espresso y pasos se rechaza; «Guardar como receta» se oculta en los espressos; la entrada libre de espresso no se guarda (18 g al empezar); «Primeras gotas» sin báscula solo en Experto; la preinfusión va de 0 a 60 s. Cambia §1, §3.3, §3.4, §3.5, §3.6, §3.8, §4, §5 y §6 |
+| Revisión 2 | 2026-12-04. **Espresso solo con báscula**, por decisión del usuario tras implementar F1 a F13. Con el ajuste «Sin báscula», Preparar oculta el selector «Filtrado / Espresso» y no ofrece recetas de espresso; en Recetas siguen visibles y editables. Con «Con báscula» y la báscula sin conectar, un espresso no ofrece «Empezar sin báscula», y «Empezar» abre la hoja de conexión. Se quita la variante sin báscula: el cronómetro del shot, el botón «Primeras gotas», el rendimiento escrito al terminar y el rendimiento vacío guardado como `0` y mostrado como «—». Nunca se guardó ningún shot sin báscula, así que no hay datos que migrar. Deja sin efecto lo que la revisión 1 decía de eso (el rendimiento vacío como 0, P5 y la parte sin báscula de P4). Cambia §1, §2 (US-8), §3.1, §3.4, §3.8, §4, §5 y §6. El plan lo recoge en su enmienda 1 ([`plan-espresso.md`](plan-espresso.md) §10), aprobada el 2026-12-04 junto con las decisiones P8, P9 y P10 (§6) |
 
 ## 1. Resumen y Contexto
 
@@ -36,7 +37,7 @@
     de tiempo como franja.
   - En el historial, el tiempo hasta las primeras gotas y la preinfusión, y la comparación entre
     espressos.
-  - Una variante sin báscula con cronómetro.
+  - El espresso necesita la báscula: sin ella no se ofrece (revisión 2).
 - **Éxito:** en 5 shots reales con la DOT, el rendimiento guardado coincide ±0,5 g con pesar la
   taza, y el shot termina como mucho 3 s después de que deje de caer café.
 - **Alcance (dentro):**
@@ -50,7 +51,8 @@
   - Historial: tiempo hasta las primeras gotas, preinfusión (escrita a mano), detalle y
     comparación solo entre espressos.
   - Modos Básico (simplificado) y Experto.
-  - Espresso sin báscula (SPEC-007) con cronómetro y botón «Primeras gotas».
+  - Espresso solo con báscula: con el ajuste «Sin báscula» Preparar no lo ofrece, y con la báscula
+    sin conectar «Empezar» pide conectarla (§3.4, revisión 2).
   - Copia de seguridad (SPEC-011) de todo lo nuevo, incluido el ajuste del aviso.
 - **Alcance (fuera):**
   - El modo espresso nativo de la báscula (`0x08` modo 3) y la preinfusión de `0x09` (solo ESPRO).
@@ -60,6 +62,8 @@
   - Presión, máquina y cesta.
   - TDS y EY.
   - Simular un shot en la báscula simulada (`sim/`).
+  - Espresso sin báscula (SPEC-007): cronómetro, «Primeras gotas» marcadas a mano y rendimiento
+    escrito al terminar (quitado en la revisión 2).
   - Tests instrumentados, también para la migración de Room, que se prueba solo en la JVM (§5).
 
 ## 2. Historias de Usuario y Casos de Uso
@@ -79,8 +83,9 @@
   molienda y temperatura), para repetir mis shots.
 - **US-7:** Como usuario, quiero ver cada shot en el historial con su gráfica y compararlo con
   otros espressos, para ajustar la molienda.
-- **US-8:** Como usuario sin báscula a mano, quiero cronometrar un shot y escribir el rendimiento
-  al final.
+- **US-8:** Como usuario sin la báscula conectada, quiero que «Empezar» me pida conectarla en un
+  espresso, y que con el ajuste «Sin báscula» Preparar no me ofrezca el espresso, porque un shot
+  sin pesos no se puede medir (revisión 2).
 
 ## 3. Especificación Técnica
 
@@ -92,9 +97,9 @@ Una sesión es de espresso cuando su método es `BrewMethod.ESPRESSO`:
 - Con la entrada libre: el selector «Filtrado / Espresso» en Espresso.
 - Al repetir una preparación del historial con método `ESPRESSO`.
 
-`ScaleSessionManager` usa entonces `EspressoSession` en lugar de `BrewSession` (con báscula) o
-`TimedSession` en su variante de espresso (sin báscula). Con cualquier otro método, todo queda como
-hoy.
+`ScaleSessionManager` usa entonces `EspressoSession` en lugar de `BrewSession`. Un espresso solo se
+prepara con báscula: el gestor no abre una sesión sin báscula de espresso (§3.4). Con cualquier otro
+método, todo queda como hoy.
 
 ### 3.2 Pasos previos
 
@@ -163,16 +168,27 @@ aviso de cambio de paso que ya existe (sonido o vibración, `StageNotifier`). Su
 shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 5 g en pasos de
 0,5 g, 2 g por defecto. Con `N = 0` avisa al alcanzar el objetivo.
 
-### 3.4 Sin báscula (variante de `TimedSession`)
+### 3.4 Sin báscula (revisión 2: el espresso necesita la báscula)
 
-- Botones: Iniciar (al activar la bomba), «Primeras gotas» (opcional, una vez) y Terminar.
-  «Primeras gotas» solo aparece en modo Experto (§3.8).
-- Sin gráfica ni muestras.
-- Al terminar se pide el rendimiento. Si se deja vacío, se usa el de la receta; sin receta ni
-  valor, el rendimiento queda vacío. Como `totalWaterG` no admite `null`, un rendimiento vacío se
-  guarda como `0` con el ratio vacío (`finalRatio = null`), y la interfaz lo muestra como «—».
-- Solo termina con `MANUAL` o `MAX_DURATION`, como hoy.
-- Se guarda con `scaleless = true`, igual que SPEC-007.
+No hay espresso sin báscula. La sesión sin báscula de SPEC-007 (`TimedSession`) sigue siendo solo de
+filtrado.
+
+- **Ajuste «Sin báscula»** (`ScaleModeStore.useScale = false`):
+  - Preparar oculta el selector «Filtrado / Espresso»: la entrada libre es de filtrado.
+  - El selector de referencia no ofrece recetas de espresso ni espressos del historial.
+  - En Recetas, las recetas de espresso siguen visibles y se pueden crear, editar y borrar.
+- **Ajuste «Con báscula» y la báscula sin conectar** (cualquier estado distinto de `Ready`):
+  - Con un espresso (receta de espresso, espresso del historial o la entrada libre en Espresso), no
+    aparece «Empezar sin báscula».
+  - «Empezar» abre la hoja de conexión, la misma que abre la tarjeta de báscula con «Conecta tu
+    báscula». Sin permisos de Bluetooth o con el Bluetooth apagado, antes pide eso, como el botón
+    de la tarjeta, porque la hoja no puede buscar sin ellos. Mientras conecta (`Connecting`), queda
+    deshabilitado (concreción del plan, D49). Al volver con la báscula conectada, el usuario pulsa «Empezar» otra vez.
+  - Con un filtrado, todo queda como hoy («Empezar» deshabilitado con su ayuda y «Empezar sin
+    báscula» como respaldo).
+- **Gestor:** `startScalelessSession` no abre nada si la sesión sería de espresso (con la regla del
+  §3.1: la referencia elegida o, sin ella, la entrada libre).
+- Todo shot se guarda con `scaleless = false`.
 
 ### 3.5 Recetas de espresso
 
@@ -232,12 +248,16 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
 ### 3.8 Interfaz
 
 - **Preparar:**
-  - La entrada libre (`FreeBrewInput`) añade el selector «Filtrado / Espresso».
+  - La entrada libre (`FreeBrewInput`) añade el selector «Filtrado / Espresso», solo con el ajuste
+    «Con báscula» (§3.4).
   - Con Espresso pide dosis, rendimiento objetivo (opcional) y rango de tiempo (opcional), sin el
     límite de ratio 10–20.
   - La elección «Filtrado / Espresso» y los campos del espresso se recuerdan solo mientras la app
     está abierta; no se guardan en los ajustes ni en la copia. La dosis empieza en 18 g.
-  - Las recetas de espresso aparecen en el selector de referencia como las demás.
+  - Las recetas de espresso aparecen en el selector de referencia como las demás, salvo con el
+    ajuste «Sin báscula» (§3.4).
+  - Con un espresso, «Empezar sin báscula» no aparece y, con la báscula sin conectar, «Empezar»
+    abre la hoja de conexión (§3.4).
 - **Sesión (panel de espresso nuevo en `SessionScreen`):**
   - Paso previo: «Pon la taza y tara».
   - Armado: botón Iniciar y el texto «Inicia al activar la bomba o espera a las primeras gotas».
@@ -253,7 +273,7 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   resumen.
 - **Modo Básico:** solo dosis, rendimiento, ratio y tiempo, en la sesión, el resumen y el detalle.
   La gráfica de flujo, las primeras gotas y la preinfusión solo se ven en Experto (nuevas entradas
-  de `ExpertFeature`). Sin báscula, el botón «Primeras gotas» tampoco aparece en Básico.
+  de `ExpertFeature`).
 - **Ajustes:** el aviso del espresso («Avisar N g antes del objetivo»).
 - Todos los textos nuevos en español e inglés.
 
@@ -289,8 +309,11 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   editor quita los pasos al guardar (§3.5).
 - QR antiguo de una receta con método Espresso y pasos → se rechaza al importarlo como receta no
   válida.
-- Sin báscula y sin rendimiento escrito ni receta → el shot se guarda con rendimiento `0` y sin
-  ratio, y se muestra «—».
+- Ajuste «Sin báscula» con una receta de espresso (o un espresso del historial) ya elegida como
+  referencia, de antes de cambiar el ajuste → se conserva (P8, §6): Preparar la muestra, pero
+  «Empezar» queda deshabilitado con el aviso «El espresso necesita la báscula».
+- Una preparación sin báscula de SPEC-007 cuyo método se cambia a mano a Espresso → se muestra
+  como un espresso sin gráfica, con la etiqueta «Sin báscula», como un espresso antiguo.
 - Un espresso antiguo (guardado antes de este spec, con `method = ESPRESSO` editado a mano) → se
   muestra con las columnas nuevas vacías.
 
@@ -310,8 +333,10 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
       compartir por QR. Una receta antigua con método Espresso y pasos se abre como espresso.
 - [ ] La comparación de un espresso solo ofrece otros espressos.
 - [ ] En Básico solo se ven dosis, rendimiento, ratio y tiempo.
-- [ ] El espresso sin báscula registra el tiempo, las primeras gotas opcionales y el rendimiento
-      escrito.
+- [ ] Con el ajuste «Sin báscula», Preparar no ofrece el espresso: ni el selector «Filtrado /
+      Espresso» ni recetas de espresso en el selector de referencia (revisión 2).
+- [ ] Con «Con báscula» y la báscula sin conectar, un espresso no ofrece «Empezar sin báscula» y
+      «Empezar» abre la hoja de conexión; el gestor no abre un espresso sin báscula (revisión 2).
 - [ ] La copia de seguridad exporta e importa todos los campos nuevos, y una copia antigua se
       importa sin errores.
 - [ ] Tests JVM del motor (`EspressoSession`): primeras gotas con y sin botón, picos breves,
@@ -332,6 +357,16 @@ shot. `N` es un ajuste nuevo de `BrewSettings` (`espressoAlertOffsetG`), de 0 a 
   espresso o se oculta la opción?~~ Resuelta (revisión 1): se oculta en los espressos (§3.5).
 - ~~El `FinishReason` de la taza retirada: uno nuevo o uno existente con `interrupted = true`.~~
   Resuelta (revisión 1): uno nuevo, `CUP_REMOVED` (§3.3).
+- ~~Revisión 2: con el ajuste «Sin báscula» y una receta de espresso (o un espresso del historial)
+  elegida antes de cambiar el ajuste, ¿Preparar la conserva con «Empezar» deshabilitado y un aviso,
+  o la quita de la selección?~~ Resuelta (P8, 2026-12-04): se conserva, con «Empezar» deshabilitado
+  y el aviso «El espresso necesita la báscula» (§4).
+- ~~Revisión 2: ¿«Empezar» abre la hoja de conexión solo en espresso?~~ Resuelta (P9, 2026-12-04):
+  solo en espresso. Si faltan los permisos de Bluetooth o está apagado, los pide antes, y queda
+  deshabilitado mientras conecta (§3.4).
+- ~~Revisión 2: ¿se comparte la comparación de dos espressos como imagen?~~ Resuelta (P10,
+  2026-12-04): la acción «Compartir» se oculta al comparar dos espressos, como en el detalle de un
+  shot.
 
 ## 7. Alternativas descartadas
 
