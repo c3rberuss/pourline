@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.history.BrewListItem
-import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.ui.components.AntCard
 import dev.josueamaya.pourline.ui.components.AntCardSize
 import dev.josueamaya.pourline.ui.components.AntRate
@@ -84,12 +83,7 @@ fun HistoryRow(
           AntText(formatBrewDateTime(item.startedAtEpochMs), type = AntTextType.Secondary, maxLines = 1)
         }
         item.coffee?.let { AntText(it, type = AntTextType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        // Un espresso sin báscula sin rendimiento escrito se guarda con 0: se muestra "—" (SPEC-015).
-        val water = if (item.method == BrewMethod.ESPRESSO && item.totalWaterG <= 0.0) {
-          stringResource(R.string.prepare_empty_value)
-        } else {
-          "${formatNumber(fromGrams(item.totalWaterG, item.unit), item.unit)} ${item.unit.symbol}"
-        }
+        val water = "${formatNumber(fromGrams(item.totalWaterG, item.unit), item.unit)} ${item.unit.symbol}"
         val ratio = item.finalRatio?.let { " · " + stringResource(R.string.scale_ratio_value, it) }.orEmpty()
         AntText(
           text = stringResource(R.string.history_row_stats, water, formatDuration(item.totalTimeMs)) + ratio,

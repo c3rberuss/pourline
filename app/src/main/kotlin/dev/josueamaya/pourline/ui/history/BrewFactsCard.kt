@@ -52,7 +52,6 @@ fun BrewFactsCard(record: BrewRecord, coffee: CoffeeEntity?, onOpenCoffee: (Long
 /**
  * Los datos de un shot de espresso (SPEC-015): dosis, rendimiento (en lugar del agua), ratio y tiempo; en Experto,
  * además, las primeras gotas, la preinfusión, el resultado frente al rango y el motivo de fin. Lo que no hay se omite.
- * El rendimiento de un shot sin báscula sin escribir sale como "—".
  */
 @Composable
 fun EspressoFactsCard(record: BrewRecord, coffee: CoffeeEntity?, onOpenCoffee: (Long) -> Unit, mode: ExperienceMode, modifier: Modifier = Modifier) {
@@ -61,12 +60,8 @@ fun EspressoFactsCard(record: BrewRecord, coffee: CoffeeEntity?, onOpenCoffee: (
   AntCard(modifier.fillMaxWidth().testTag("brew_detail_facts"), title = stringResource(R.string.brew_facts_title)) {
     FactsHeader(record, coffee, onOpenCoffee)
     entity.doseG?.let { FactRow(stringResource(R.string.scale_dose), grams(it), "dose") }
-    FactRow(
-      stringResource(R.string.espresso_yield),
-      if (entity.totalWaterG <= 0.0) stringResource(R.string.prepare_empty_value) else grams(entity.totalWaterG),
-      "yield",
-    )
-    entity.finalRatio?.takeIf { entity.totalWaterG > 0.0 }?.let { FactRow(stringResource(R.string.scale_ratio), stringResource(R.string.scale_ratio_value, it), "ratio") }
+    FactRow(stringResource(R.string.espresso_yield), grams(entity.totalWaterG), "yield")
+    entity.finalRatio?.let { FactRow(stringResource(R.string.scale_ratio), stringResource(R.string.scale_ratio_value, it), "ratio") }
     FactRow(stringResource(R.string.brew_summary_total_time), formatDuration(entity.totalTimeMs), "time")
     if (mode.shows(ExpertFeature.ESPRESSO_FIRST_DROP)) {
       entity.firstDropMs?.let { FactRow(stringResource(R.string.espresso_first_drops), formatFirstDrops(it), "first_drops") }

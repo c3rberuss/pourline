@@ -241,25 +241,17 @@ class BrewEditFormTest {
   }
 
   @Test
-  fun `a scaleless espresso accepts an empty yield`() {
-    val form = BrewEditForm(scaleless = true, method = BrewMethod.ESPRESSO, dose = "18", water = "")
-    assertTrue(form.isValid)
-    assertEquals(PlannedAmounts(18.0, 0.0), form.amounts())
-    assertNull(form.amounts()!!.ratio)
-    // Escrito, sigue el mismo rango que el agua.
-    assertFalse(form.copy(water = "0").isValid)
-    assertFalse(form.copy(water = "1000,1").isValid)
-    assertEquals(PlannedAmounts(18.0, 36.0), form.copy(water = "36").amounts())
-    // Un rendimiento 0 guardado se vuelve a mostrar vacío.
-    assertEquals("", BrewEditForm.from(BrewDetails(method = BrewMethod.ESPRESSO), amounts = PlannedAmounts(18.0, 0.0)).water)
-  }
-
-  @Test
-  fun `a scaleless filter brew still requires water`() {
-    val form = BrewEditForm(scaleless = true, method = BrewMethod.V60, dose = "15", water = "")
-    assertFalse(form.isValid)
-    assertTrue(form.waterInvalid)
-    assertNull(form.amounts())
+  fun `a scaleless brew requires water whatever its method`() {
+    val filter = BrewEditForm(scaleless = true, method = BrewMethod.V60, dose = "15", water = "")
+    assertFalse(filter.isValid)
+    assertTrue(filter.waterInvalid)
+    assertNull(filter.amounts())
     assertFalse(BrewEditForm(scaleless = true, method = null, dose = "15", water = "").isValid)
+    // Un espresso sin báscula (método cambiado a mano) tampoco admite un rendimiento vacío.
+    val espresso = BrewEditForm(scaleless = true, method = BrewMethod.ESPRESSO, dose = "18", water = "")
+    assertFalse(espresso.isValid)
+    assertTrue(espresso.waterInvalid)
+    assertNull(espresso.amounts())
+    assertEquals(PlannedAmounts(18.0, 36.0), espresso.copy(water = "36").amounts())
   }
 }

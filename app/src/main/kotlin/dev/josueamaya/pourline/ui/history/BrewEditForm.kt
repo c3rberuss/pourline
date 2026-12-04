@@ -89,11 +89,11 @@ data class BrewEditForm(
   /** Una dosis vacía vale (la preparación puede no tener dosis); escrita, de 5 a 60 g con un decimal. */
   val doseInvalid: Boolean get() = scaleless && dose.isNotBlank() && parseFreeDose(dose) == null
 
-  /** El método es espresso (SPEC-015): el agua pasa a ser el rendimiento y hay preinfusión. */
+  /** El método es espresso (SPEC-015): hay preinfusión. */
   val isEspresso: Boolean get() = method == BrewMethod.ESPRESSO
 
-  /** Un rendimiento vacío vale en un espresso sin báscula (D8); el agua de un filtrado, no. */
-  val waterInvalid: Boolean get() = scaleless && !(isEspresso && water.isBlank()) && parseBrewWater(water) == null
+  /** El agua (en un espresso, el rendimiento) de una preparación sin báscula es obligatoria, sea cual sea el método. */
+  val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
 
   /** Vacía vale; escrita, segundos enteros de 0 a 60. */
   val preinfusionInvalid: Boolean get() = isEspresso && preinfusion.isNotBlank() && parsePreinfusion(preinfusion) == null
@@ -103,8 +103,7 @@ data class BrewEditForm(
   /** Las cantidades escritas; `null` sin báscula o si no valen. */
   fun amounts(): PlannedAmounts? {
     if (!scaleless || doseInvalid) return null
-    // Un espresso sin rendimiento escrito se guarda con 0 (D8): se muestra "—".
-    val waterG = if (isEspresso && water.isBlank()) 0.0 else parseBrewWater(water) ?: return null
+    val waterG = parseBrewWater(water) ?: return null
     return PlannedAmounts(parseFreeDose(dose), waterG)
   }
 
@@ -140,8 +139,7 @@ data class BrewEditForm(
       rating = details.rating,
       scaleless = amounts != null,
       dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
-      // El rendimiento vacío de un espresso sin báscula se guarda como 0: se muestra vacío.
-      water = amounts?.takeIf { it.waterG > 0.0 }?.let { formatOneDecimal(it.waterG) }.orEmpty(),
+      water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
       preinfusion = details.preinfusionS?.toString().orEmpty(),
     )
 

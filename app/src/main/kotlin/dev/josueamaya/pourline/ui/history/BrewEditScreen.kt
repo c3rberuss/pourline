@@ -206,7 +206,7 @@ fun BrewEditScreen(
             AntText(stringResource(R.string.brew_edit_dose_error), Modifier.testTag("brew_edit_dose_error"), type = AntTextType.Danger)
           }
         }
-        Field(stringResource(if (form.isEspresso) R.string.brew_edit_yield else R.string.brew_edit_water)) {
+        Field(stringResource(R.string.brew_edit_water)) {
           AntInput(
             value = form.water,
             onValueChange = { v -> viewModel.update { it.copy(water = v) } },
