@@ -318,6 +318,58 @@ class ScaleSessionManagerSessionTest {
     assertEquals(16.0, ui.prep!!.doseG!!, 1e-9)
   }
 
+  // --- Pesar granos ---
+
+  @Test
+  fun `weighed beans become the dose and the session skips the dose step asking for the ground coffee`() {
+    assertEquals(0, manager.beanWeighs.value)
+    assertTrue(manager.useBeanDose(15.4))
+    assertEquals(15.4, ui.dose!!, 1e-9)
+    assertEquals(1, manager.beanWeighs.value)
+
+    manager.startSession(plan)
+    assertTrue(ui.prep!!.beansDose)
+    connection.messages.tryEmit(ScaleMessage.Tared(success = true))
+    assertEquals(PrepStep.TARE_FOR_POUR, ui.prep!!.step)
+    assertEquals(15.4, ui.prep!!.doseG!!, 1e-9)
+
+    repeat(25) { weight(14.9) }
+    assertEquals(14.9, ui.dose!!, 1e-9)
+    assertFalse(ui.prep!!.beansDose)
+  }
+
+  @Test
+  fun `weighed beans scale the recipe`() {
+    selectRecipe()
+    manager.useBeanDose(18.0)
+    assertEquals(18.0, ui.target!!.scaledDoseG!!, 1e-9)
+  }
+
+  @Test
+  fun `weighing beans is ignored with a session open`() {
+    manager.startSession(plan)
+    assertFalse(manager.useBeanDose(15.0))
+    assertNull(ui.dose)
+    assertEquals(0, manager.beanWeighs.value)
+  }
+
+  @Test
+  fun `a dose captured in a session after weighing beans is no longer from beans`() {
+    manager.useBeanDose(15.0)
+    manager.startSession(plan)
+    manager.endSession()
+    manager.clearDose()
+    manager.startSession(plan)
+    manager.prepSkip()
+    weight(16.0)
+    manager.prepCaptureNow()
+    manager.endSession()
+
+    manager.startSession(plan)
+    assertEquals(16.0, ui.prep!!.doseG!!, 1e-9)
+    assertFalse(ui.prep!!.beansDose)
+  }
+
   // --- Desconexión ---
 
   @Test

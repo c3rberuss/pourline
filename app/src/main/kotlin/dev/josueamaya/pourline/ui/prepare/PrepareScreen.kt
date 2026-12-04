@@ -100,6 +100,7 @@ fun PrepareScreen(
   onAddGrinder: () -> Unit,
   onFixGrinder: (GrindFix, Long) -> Unit,
   onOpenConverter: ((ConverterArgs) -> Unit)? = null,
+  onWeighBeans: () -> Unit = {},
 ) {
   val ui by viewModel.ui.collectAsStateWithLifecycle()
   val grind by viewModel.grind.collectAsStateWithLifecycle()
@@ -109,11 +110,11 @@ fun PrepareScreen(
   var coffeePickerOpen by rememberSaveable { mutableStateOf(false) }
   val simulatedName = stringResource(R.string.scale_simulation)
   // Los textos de la dosis y el ratio libres viven aquí: "Empezar sin báscula" necesita saber si valen. La clave los
-  // reinicia al poner o quitar la receta, como cuando los campos salían de la composición.
-  var doseText by rememberSaveable(ui.target == null) { mutableStateOf(formatInput(ui.plan.doseG)) }
+  // reinicia al poner o quitar la receta, como cuando los campos salían de la composición, y tras "Pesar granos".
+  var doseText by rememberSaveable(ui.target == null, ui.beanWeighs) { mutableStateOf(formatInput(ui.capturedDoseG ?: ui.plan.doseG)) }
   var ratioText by rememberSaveable(ui.target == null) { mutableStateOf(formatInput(ui.plan.ratio)) }
-  // La dosis de una receta que se puede escalar; se reinicia al elegir otra receta.
-  var recipeDoseText by rememberSaveable(ui.target?.key, ui.recipeNominalDoseG) {
+  // La dosis de una receta que se puede escalar; se reinicia al elegir otra receta y tras "Pesar granos".
+  var recipeDoseText by rememberSaveable(ui.target?.key, ui.recipeNominalDoseG, ui.beanWeighs) {
     mutableStateOf(ui.recipeDoseG?.let(::formatInput).orEmpty())
   }
   val recipeDoseEditable = ui.target != null && ui.recipeNominalDoseG != null
@@ -203,6 +204,7 @@ fun PrepareScreen(
         onRatioText = { ratioText = it },
         recipeDoseText = recipeDoseText.takeIf { recipeDoseEditable },
         onRecipeDoseText = { recipeDoseText = it },
+        onWeighBeans = onWeighBeans.takeIf { ui.useScale && ui.canStart },
       )
       GrindCard(
         state = grind,
@@ -344,6 +346,7 @@ private fun DoseCard(
   onRatioText: (String) -> Unit,
   recipeDoseText: String?,
   onRecipeDoseText: (String) -> Unit,
+  onWeighBeans: (() -> Unit)?,
 ) {
   AntCard(Modifier.fillMaxWidth().tourAnchor("prepare_dose_card").testTag("prepare_dose_card")) {
     if (ui.target != null) {
@@ -388,6 +391,17 @@ private fun DoseCard(
       }
     } else {
       FreeFields(ui, viewModel, doseText, onDoseText, ratioText, onRatioText)
+    }
+    // Con la báscula conectada: pesar el café en grano antes de molerlo y usarlo como dosis.
+    if (onWeighBeans != null) {
+      AntButton(
+        text = stringResource(R.string.weigh_beans_open),
+        onClick = onWeighBeans,
+        modifier = Modifier.testTag("prepare_weigh_beans"),
+        type = AntButtonType.Link,
+        size = AntSize.Small,
+        icon = AntIcons.Scale,
+      )
     }
   }
 }

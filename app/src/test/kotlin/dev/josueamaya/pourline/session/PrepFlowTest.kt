@@ -220,6 +220,38 @@ class PrepFlowTest {
     assertEquals(18.0, flow.state.doseG!!, 1e-9)
   }
 
+  @Test
+  fun `a dose from weighed beans asks for the ground coffee until it is on the scale`() {
+    flow.start(knownDoseG = 15.0, fromBeans = true)
+    assertTrue(flow.state.beansDose)
+    flow.onTared(now)
+    assertEquals(PrepStep.TARE_FOR_POUR, step())
+    assertTrue(flow.state.beansDose)
+
+    // Al moler se pierde algo: el café molido sustituye a los granos.
+    val effects = hold(14.6, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(14.6)), effects)
+    assertFalse(flow.state.beansDose)
+  }
+
+  @Test
+  fun `ground coffee that weighs the same as the beans keeps the dose and ends the beans hint`() {
+    flow.start(knownDoseG = 15.0, fromBeans = true)
+    flow.onTared(now)
+    val effects = hold(15.1, 2_500)
+    assertTrue(effects.isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 1e-9)
+    assertFalse(flow.state.beansDose)
+  }
+
+  @Test
+  fun `a known dose that is not from beans has no beans hint`() {
+    flow.start(knownDoseG = 15.0)
+    assertFalse(flow.state.beansDose)
+    flow.start(knownDoseG = null, fromBeans = true)
+    assertFalse(flow.state.beansDose)
+  }
+
   // --- Paso 3: tara para verter ---
 
   @Test

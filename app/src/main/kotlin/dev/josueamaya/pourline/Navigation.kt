@@ -74,6 +74,8 @@ import dev.josueamaya.pourline.ui.onboarding.OnboardingViewModel
 import dev.josueamaya.pourline.ui.onboarding.ScaleQuestionScreen
 import dev.josueamaya.pourline.ui.prepare.PrepareScreen
 import dev.josueamaya.pourline.ui.prepare.PrepareViewModel
+import dev.josueamaya.pourline.ui.prepare.WeighBeansScreen
+import dev.josueamaya.pourline.ui.prepare.WeighBeansViewModel
 import dev.josueamaya.pourline.ui.recipes.RecipeEditScreen
 import dev.josueamaya.pourline.ui.recipes.RecipeEditViewModel
 import dev.josueamaya.pourline.ui.recipes.RecipeImportEntryViewModel
@@ -259,7 +261,11 @@ private fun tabEntryProvider(
       onAddGrinder = { stack.add(Grinders) },
       onFixGrinder = { fix, id -> stack.add(fixGrinderKey(fix, id)) },
       onOpenConverter = { stack.add(GrindConverter(it.sourceId, it.value)) },
+      onWeighBeans = { stack.add(WeighBeans) },
     )
+  }
+  tabEntry<WeighBeans>(tab, stack, activeTab) {
+    WeighBeansScreen(viewModel { WeighBeansViewModel(deps.scaleSession, deps.freeBrewDefaults) }, onBack = ::back, onDone = ::back)
   }
   tabEntry<Session>(tab, stack, activeTab) {
     val session = deps.scaleSession

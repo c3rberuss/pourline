@@ -761,6 +761,20 @@
     <string name="countdown_cancel">Cancelar</string>
     <string name="prep_waiting_tare">Esperando la tara…</string>
     <string name="prep_dose_value">Dosis: %1$s</string>
+    <string name="prep_instruction_add_ground">Añade el café molido, tara y empieza a verter</string>
+    <string name="prep_beans_value">Dosis (granos pesados): %1$s</string>
+    <string name="weigh_beans_open">Pesar granos</string>
+    <string name="weigh_beans_title">Pesar granos</string>
+    <string name="weigh_beans_hint">Pon el recipiente vacío en la báscula, tara y añade el café en grano.</string>
+    <string name="weigh_beans_grams" translatable="false">%1$s g</string>
+    <string name="weigh_beans_objective">Dosis de Preparar: %1$s g</string>
+    <string name="weigh_beans_left">Faltan %1$s g</string>
+    <string name="weigh_beans_over">Sobran %1$s g</string>
+    <string name="weigh_beans_on_target">En la dosis</string>
+    <string name="weigh_beans_use">Usar</string>
+    <string name="weigh_beans_use_value">Usar %1$s g</string>
+    <string name="weigh_beans_disconnected">La báscula no está conectada. Vuelve a Preparar para conectarla.</string>
+    <string name="weigh_beans_footnote">Lo que peses pasa a ser la dosis de Preparar. Al empezar se salta el paso de la dosis: tras tarar el filtro, añade el café molido y la app tomará su peso.</string>
     <string name="prep_no_dose">Sin dosis</string>
     <string name="summary_saved">Preparación guardada</string>
     <string name="summary_saving">Guardando la preparación…</string>

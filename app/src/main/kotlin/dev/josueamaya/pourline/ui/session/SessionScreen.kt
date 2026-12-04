@@ -376,7 +376,8 @@ private fun PrepPanel(
         stringResource(R.string.prep_instruction_dose)
       }
     }
-    PrepStep.TARE_FOR_POUR -> stringResource(R.string.prep_instruction_tare_pour)
+    // Con los granos pesados en Preparar, el café molido aún no está en la báscula.
+    PrepStep.TARE_FOR_POUR -> stringResource(if (prep.beansDose) R.string.prep_instruction_add_ground else R.string.prep_instruction_tare_pour)
     PrepStep.POUR -> stringResource(R.string.prep_instruction_pour)
   }
 
@@ -416,7 +417,10 @@ private fun PrepPanel(
         )
       }
       PrepStep.TARE_FOR_POUR -> AntText(
-        prep.doseG?.let { stringResource(R.string.prep_dose_value, "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}") }
+        prep.doseG?.let {
+          val dose = "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"
+          stringResource(if (prep.beansDose) R.string.prep_beans_value else R.string.prep_dose_value, dose)
+        }
           ?: stringResource(R.string.prep_no_dose),
         Modifier.fillMaxWidth().testTag("prep_dose"),
       )
