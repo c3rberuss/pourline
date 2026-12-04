@@ -260,10 +260,17 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
 
   /**
    * Sigue el peso en reposo y la posible subida de las primeras gotas (D13). Devuelve `true` al confirmarlas: la subida
-   * dura [EspressoConfig.firstDropConfirmMs], no baja del umbral y la última lectura pesa más que la primera.
+   * dura [EspressoConfig.firstDropConfirmMs], no baja del umbral, la última lectura pesa más que la primera y ninguna
+   * lectura salta más de [EspressoConfig.handlingStepG] desde la anterior.
    */
   private fun trackFirstDrops(reading: Reading): Boolean {
     if (!reading.valid) return false
+    val previous = lastValidWeightG
+    if (previous != null && abs(reading.weightG - previous) > config.handlingStepG) {
+      // Es la taza al ponerla (la primera lectura llega a medias) o una mano, no café: la base empieza en él.
+      discardCandidate(reading)
+      return false
+    }
     val open = candidate
     if (open == null) {
       val base = restBaselineG(reading)

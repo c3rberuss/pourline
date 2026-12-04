@@ -22,7 +22,10 @@ data class EspressoConfig(
   val cupRemovedMarginG: Double = 1.0,
   /** Tiempo que el peso tiene que seguir bajo ese margen para confirmar la taza retirada. */
   val cupRemovedConfirmMs: Long = 200,
-  /** Un salto mayor entre dos lecturas seguidas es una mano sobre la taza, no café (un espresso no sube más de ~0,4 g por lectura). */
+  /**
+   * Un salto mayor entre dos lecturas seguidas es la taza o una mano sobre ella, no café (un espresso no sube más de
+   * ~0,4 g por lectura): ni abre las primeras gotas ni cuenta como rendimiento al retirar la taza.
+   */
   val handlingStepG: Double = 1.0,
   // Añadidos por el plan de SPEC-015 (D13 y D16): también son umbrales y también se calibran.
   /** Por debajo de este peso (g) una lectura es inválida, como en `BrewConfig`. */

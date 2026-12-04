@@ -123,8 +123,9 @@ Clase nueva en `brew/`. Reutiliza `BrewSample`, `FinishedBrew` y el códec de cu
 - **Botón Iniciar** (al activar la bomba): `t0 = ahora`, estado `Pumping`. Se pone en marcha el
   temporizador de la báscula como hoy (`StartTimer`, o `Reset` + `Start`).
 - **Primeras gotas:** el peso sube al menos `firstDropMinG` (0,3 g) sobre la línea base (la tara) y
-  sigue subiendo durante `firstDropConfirmMs` (1 s). El instante es la primera lectura de esa
-  subida.
+  sigue subiendo durante `firstDropConfirmMs` (1 s), sin que ninguna lectura salte más de
+  `handlingStepG` (1 g) desde la anterior: un salto así es la taza al ponerla o una mano, no café, y
+  la línea base pasa a ser el peso nuevo. El instante es la primera lectura de esa subida.
   - Desde `Pumping`: se guarda `firstDropMs` = primeras gotas − `t0`. Estado `Extracting`.
   - Desde `Armed` (sin botón): `t0` = las primeras gotas y `firstDropMs = 0`. Estado `Extracting`.
 - **Sin gotas:** en `Pumping`, si pasan `noDropTimeoutMs` (60 s) sin primeras gotas, el shot se

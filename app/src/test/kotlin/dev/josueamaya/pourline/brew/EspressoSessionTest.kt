@@ -2,6 +2,8 @@ package dev.josueamaya.pourline.brew
 
 import dev.josueamaya.pourline.protocol.TimerStatus
 import dev.josueamaya.pourline.protocol.WeightUnit
+import dev.josueamaya.pourline.sim.PourProfile
+import dev.josueamaya.pourline.sim.SimulatedPour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,6 +122,63 @@ class EspressoSessionTest {
 
     assertEquals(EspressoPhase.PUMPING, s.phase)
     assertNull(s.state.firstDropMs)
+  }
+
+  @Test
+  fun `placing the cup while armed is not the first drops`() {
+    val s = scale()
+    // Armada en vacío (tras «Saltar»): la taza llega de golpe y la primera lectura es parcial.
+    s.hold(1_000)
+    s.sample(45.0)
+    s.sample(98.0)
+    s.sample(100.0)
+    s.hold(3_000)
+
+    assertEquals(EspressoPhase.ARMED, s.phase)
+    assertEquals(0, s.startTimerCount)
+    assertTrue(s.finishedBrews.isEmpty())
+    // La taza es la línea base nueva: las gotas de verdad siguen arrancando el shot.
+    s.rise(2.0, 1_200)
+    assertEquals(EspressoPhase.EXTRACTING, s.phase)
+    assertEquals(0.4, s.state.brew.samples.first().waterG, 1e-9)
+  }
+
+  @Test
+  fun `placing the cup while pumping is not the first drops`() {
+    val s = scale()
+    s.start()
+    s.hold(1_000)
+    s.sample(45.0)
+    s.sample(98.0)
+    s.sample(100.0)
+    s.hold(3_000)
+
+    assertEquals(EspressoPhase.PUMPING, s.phase)
+    assertNull(s.state.firstDropMs)
+    s.rise(2.0, 1_200)
+    assertEquals(EspressoPhase.EXTRACTING, s.phase)
+    // Iniciar, 1 s vacía, 3 lecturas de la taza, 3 s quieta y la segunda lectura de la subida: 4 500 ms.
+    assertEquals(4_500L, s.state.firstDropMs)
+  }
+
+  @Test
+  fun `the simulated pour still starts a shot`() {
+    // Como `SimulatedScaleConnection`: un tick de 100 ms suma el flujo del guion y un ruido de ±0,05 g.
+    val pour = SimulatedPour(PourProfile.STABLE)
+    val s = scale()
+    s.hold(1_000)
+    s.start()
+    var grossG = 0.0
+    var tick = 0
+    while (s.phase == EspressoPhase.PUMPING && tick < 60) {
+      val flow = pour.next()!!
+      grossG += flow * 0.1
+      s.sample(grossG + if (tick % 2 == 0) 0.04 else -0.04, flow)
+      tick++
+    }
+
+    assertEquals(EspressoPhase.EXTRACTING, s.phase)
+    assertNotNull(s.state.firstDropMs)
   }
 
   @Test
