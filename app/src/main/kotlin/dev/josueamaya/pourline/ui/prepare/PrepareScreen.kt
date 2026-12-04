@@ -44,6 +44,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.josueamaya.pourline.BuildConfig
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.ble.BLUETOOTH_PERMISSIONS
 import dev.josueamaya.pourline.ble.DeviceScanner
@@ -317,9 +318,14 @@ fun PrepareScreen(
         sheetOpen = false
         viewModel.connect(ScaleTarget.Real(address, name))
       },
-      onSimulated = {
-        sheetOpen = false
-        viewModel.connect(ScaleTarget.Simulated(simulatedName))
+      // La báscula simulada es una herramienta de desarrollo: solo existe en las builds de debug.
+      onSimulated = if (BuildConfig.DEBUG) {
+        {
+          sheetOpen = false
+          viewModel.connect(ScaleTarget.Simulated(simulatedName))
+        }
+      } else {
+        null
       },
       onClose = { sheetOpen = false },
     )
