@@ -72,6 +72,7 @@
     <string name="brew_summary_pour">Vertido %1$d</string>
     <string name="brew_summary_pour_detail">%1$s · %2$s</string>
     <string name="brew_summary_interrupted">Preparación interrumpida por desconexión</string>
+    <string name="brew_summary_cup_removed">Shot interrumpido: se retiró la taza</string>
     <string name="brew_reason_inactivity">Terminó por inactividad</string>
     <string name="brew_reason_timer_paused">Temporizador pausado</string>
     <string name="brew_reason_timer_reset">Temporizador reiniciado</string>

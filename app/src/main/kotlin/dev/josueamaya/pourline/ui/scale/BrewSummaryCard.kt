@@ -50,9 +50,7 @@ fun BrewSummaryCard(
     title = stringResource(R.string.brew_summary_title),
     extra = { AntTag(stringResource(summary.reason.textRes())) },
   ) {
-    if (summary.interrupted) {
-      AntAlert(message = stringResource(R.string.brew_summary_interrupted), type = AntStatus.Warning)
-    }
+    summary.interruptedTextRes()?.let { AntAlert(message = stringResource(it), type = AntStatus.Warning) }
     Row(Modifier.fillMaxWidth()) {
       AntStatistic(
         value = formatDuration(summary.totalTimeMs),
@@ -158,6 +156,13 @@ internal fun StabilitySection(summary: BrewSummary) {
       )
     }
   }
+}
+
+/** El aviso de una preparación interrumpida, según el motivo; `null` si no se interrumpió. */
+internal fun BrewSummary.interruptedTextRes(): Int? = when {
+  !interrupted -> null
+  reason == FinishReason.CUP_REMOVED -> R.string.brew_summary_cup_removed
+  else -> R.string.brew_summary_interrupted
 }
 
 internal fun FinishReason.textRes(): Int = when (this) {

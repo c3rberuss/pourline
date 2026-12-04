@@ -44,6 +44,7 @@ import dev.josueamaya.pourline.ui.components.AntText
 import dev.josueamaya.pourline.ui.components.AntTextType
 import dev.josueamaya.pourline.ui.scale.formatDuration
 import dev.josueamaya.pourline.ui.scale.formatNumber
+import dev.josueamaya.pourline.ui.scale.interruptedTextRes
 import dev.josueamaya.pourline.ui.scale.textRes
 import dev.josueamaya.pourline.ui.theme.AntSize
 import dev.josueamaya.pourline.ui.theme.AntTheme
@@ -90,7 +91,7 @@ internal fun EspressoSummary(
     verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
   ) {
     SaveBanner(saved)
-    if (summary.interrupted) AntAlert(message = stringResource(R.string.brew_summary_interrupted), type = AntStatus.Warning)
+    summary.interruptedTextRes()?.let { AntAlert(message = stringResource(it), type = AntStatus.Warning) }
     AntCard(Modifier.fillMaxWidth()) {
       Row(Modifier.fillMaxWidth()) {
         AntStatistic(

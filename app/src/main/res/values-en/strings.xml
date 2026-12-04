@@ -73,6 +73,7 @@
     <string name="brew_summary_pour">Pour %1$d</string>
     <string name="brew_summary_pour_detail">%1$s · %2$s</string>
     <string name="brew_summary_interrupted">Brew interrupted by a disconnection</string>
+    <string name="brew_summary_cup_removed">Shot interrupted: the cup was removed</string>
     <string name="brew_reason_inactivity">Ended by inactivity</string>
     <string name="brew_reason_timer_paused">Timer paused</string>
     <string name="brew_reason_timer_reset">Timer reset</string>
