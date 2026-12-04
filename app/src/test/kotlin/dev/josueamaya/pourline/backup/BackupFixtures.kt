@@ -96,6 +96,11 @@ internal fun fullRows(): BackupRows {
       id = 2, name = "Sin nada", doseG = 18.0, updatedAtEpochMs = 1_700_000_200_000, author = "Ana", sourceUrl = "https://example.com/r",
       catalogKey = "v60_basica",
     ),
+    // Espresso (SPEC-015): sin tramos y con todos los campos propios.
+    RecipeEntity(
+      id = 3, name = "Espresso 1:2", method = BrewMethod.ESPRESSO, doseG = 18.0, updatedAtEpochMs = 1_700_000_300_000, yieldG = 36.5,
+      shotTimeMinS = 25, shotTimeMaxS = 30,
+    ),
   )
   val stages = listOf(
     RecipeStageEntity(1, 0, "Bloom", 0, 45.0, 30_000, StageType.POUR, null),
@@ -126,10 +131,18 @@ internal fun fullRows(): BackupRows {
       interrupted = false, unit = WeightUnit.GRAMS, scaleModel = null, simulated = false, metricVersion = 1, preview = ByteArray(48) { 255.toByte() },
       referenceType = ReferenceType.BREW, referenceId = 99, scaleless = true,
     ),
+    // Un shot de espresso con todo lo nuevo (SPEC-015).
+    BrewEntity(
+      id = 4, startedAtEpochMs = 1_700_300_000_000, method = BrewMethod.ESPRESSO, totalTimeMs = 28_000, totalWaterG = 36.4, avgFlowGps = 1.4,
+      maxFlowGps = 2.1, stabilityScore = null, stabilityLevel = null, shareStable = 0.0, shareIrregular = 0.0, shareTurbulent = 0.0, doseG = 18.0,
+      finalRatio = 2.02, finishReason = FinishReason.FLOW_STOPPED, interrupted = false, unit = WeightUnit.GRAMS, scaleModel = ScaleModel.DOT,
+      simulated = false, metricVersion = 2, preview = ByteArray(48) { (it * 3).toByte() }, referenceType = ReferenceType.RECIPE, referenceId = 3,
+      referenceName = "Espresso 1:2", firstDropMs = 6_500, preinfusionS = 8, targetYieldG = 36.5, targetTimeMinS = 25, targetTimeMaxS = 30,
+    ),
   )
   return BackupRows(
     brews = brews,
-    brewCurves = listOf(BrewCurveEntity(1, realCurve(1)), BrewCurveEntity(2, realCurve(2)), BrewCurveEntity(3, ByteArray(0))),
+    brewCurves = listOf(BrewCurveEntity(1, realCurve(1)), BrewCurveEntity(2, realCurve(2)), BrewCurveEntity(3, ByteArray(0)), BrewCurveEntity(4, realCurve(4))),
     brewTargets = listOf(BrewTargetEntity(1, realTarget()), BrewTargetEntity(2, realTarget())),
     recipes = recipes,
     recipeStages = stages,
@@ -178,6 +191,7 @@ internal fun fullSettings() = SettingsSnapshot(
   stageSound = true,
   defaultGrinderId = 1,
   grinderCatalogVersion = 2,
+  espressoAlertOffsetG = 1.5f,
 )
 
 /** Las filas iguales campo a campo; los `ByteArray` por contenido, que `equals` de las entidades no hace. */

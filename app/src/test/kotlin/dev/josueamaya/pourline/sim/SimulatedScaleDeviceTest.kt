@@ -8,6 +8,7 @@ import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.RequestResult
 import dev.josueamaya.pourline.scale.request
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -161,6 +162,32 @@ class SimulatedScaleDeviceTest {
       assertEquals(RequestResult.Confirmed(null), forget)
     }
     assertFalse(received.any { it is ScaleMessage.Ack && !it.success })
+  }
+
+  @Test
+  fun `stopping the pour keeps the weight`() {
+    connect()
+    // Un colector propio con el último peso (el de `connect` descarta los pesos).
+    val last = AtomicReference(0.0)
+    runBlocking {
+      scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        connection.messages.collect { if (it is ScaleMessage.Weight) last.set(it.weight) }
+      }
+      connection.simulatePour(PourProfile.STABLE)
+      awaitUntil("más de 1 g") { last.get() > 1.0 }
+
+      connection.stopPour()
+      // Un tick más para que lo que ya estaba en vuelo se asiente, y se mide el peso.
+      delay(500)
+      val kept = last.get()
+      delay(700)
+      // El simulador suma ±0,05 g de ruido y redondea a 0,1 g; un vertido en marcha sumaría unos 3 g en este rato.
+      assertEquals(kept, last.get(), 0.15)
+
+      // Un vertido posterior vuelve a verter.
+      connection.simulatePour(PourProfile.STABLE)
+      awaitUntil("otro vertido") { last.get() > kept + 1.0 }
+    }
   }
 
   private companion object {

@@ -63,6 +63,8 @@ import dev.josueamaya.pourline.ui.components.AntIconButton
 import dev.josueamaya.pourline.ui.components.AntIcons
 import dev.josueamaya.pourline.ui.components.AntInput
 import dev.josueamaya.pourline.ui.components.AntInputStatus
+import dev.josueamaya.pourline.ui.components.AntSegmented
+import dev.josueamaya.pourline.ui.components.AntSegmentedOption
 import dev.josueamaya.pourline.ui.components.AntMessageHost
 import dev.josueamaya.pourline.ui.components.AntStatus
 import dev.josueamaya.pourline.ui.components.AntText
@@ -87,6 +89,11 @@ import kotlin.math.roundToInt
  * Preparar, la raíz de la primera pestaña: la receta y el café, la dosis y el ratio, y "Empezar". Con báscula
  * ([PrepareUiState.useScale]) se añaden la tarjeta de báscula, "Empezar" habilitado con la báscula `Ready` y "Empezar
  * sin báscula" como respaldo; sin báscula, un solo "Empezar" abre la preparación sin báscula.
+ *
+ * Un espresso solo se prepara con báscula (SPEC-015, revisión 2): sin ella no se ofrece el selector "Filtrado /
+ * Espresso" ni las recetas de espresso, y una receta de espresso ya elegida se conserva con "Empezar" deshabilitado y un
+ * aviso. Con báscula pero sin conectar, un espresso no ofrece "Empezar sin báscula" y "Empezar" pide conectarla
+ * ([connectRequest]); filtrando, todo queda como antes. Ver [startButtons].
  */
 @Composable
 fun PrepareScreen(
@@ -119,6 +126,15 @@ fun PrepareScreen(
     mutableStateOf(ui.recipeDoseG?.let(::formatInput).orEmpty())
   }
   val recipeDoseEditable = ui.target != null && ui.recipeNominalDoseG != null
+  // La entrada libre de un espresso (SPEC-015); los textos viven aquí por lo mismo que los del filtrado.
+  var espressoDoseText by rememberSaveable(ui.target == null, ui.beanWeighs) {
+    mutableStateOf(formatInput(ui.capturedDoseG ?: ui.espressoFree.doseG))
+  }
+  var yieldText by rememberSaveable(ui.target == null) { mutableStateOf(ui.espressoFree.yieldG?.let(::formatInput).orEmpty()) }
+  var timeMinText by rememberSaveable(ui.target == null) { mutableStateOf(ui.espressoFree.timeMinS?.toString().orEmpty()) }
+  var timeMaxText by rememberSaveable(ui.target == null) { mutableStateOf(ui.espressoFree.timeMaxS?.toString().orEmpty()) }
+  val freeEspresso = ui.target == null && ui.freeKind == FreeKind.ESPRESSO
+  val espressoInputOk = !freeEspresso || checkEspressoFree(espressoDoseText, yieldText, timeMinText, timeMaxText) != null
 
   val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
     viewModel.refreshPermissions()
@@ -132,6 +148,13 @@ fun PrepareScreen(
 
   val commandError = stringResource(R.string.scale_error_command)
   val saveError = stringResource(R.string.scale_error_save)
+  val cancelledShotText = stringResource(R.string.prepare_espresso_cancelled)
+  // Un shot de espresso cancelado sin guardar se da por visto; solo sin gotas en 60 s se avisa (a mano, no).
+  LaunchedEffect(ui.cancelledShot) {
+    val shot = ui.cancelledShot ?: return@LaunchedEffect
+    if (shot.noDrops) snackbar.showAntMessage(cancelledShotText, AntStatus.Warning)
+    viewModel.acknowledgeCancelledShot()
+  }
   val removedError = stringResource(R.string.target_error_removed)
   val unreadableError = stringResource(R.string.target_error_unreadable)
   LaunchedEffect(viewModel) {
@@ -207,6 +230,19 @@ fun PrepareScreen(
         recipeDoseText = recipeDoseText.takeIf { recipeDoseEditable },
         onRecipeDoseText = { recipeDoseText = it },
         onWeighBeans = onWeighBeans.takeIf { ui.useScale && ui.canStart },
+        espresso = EspressoTexts(
+          dose = espressoDoseText,
+          yield = yieldText,
+          min = timeMinText,
+          max = timeMaxText,
+          onChange = { dose, yield, min, max ->
+            espressoDoseText = dose
+            yieldText = yield
+            timeMinText = min
+            timeMaxText = max
+            checkEspressoFree(dose, yield, min, max)?.let(viewModel::setEspressoFree)
+          },
+        ),
       )
       GrindCard(
         state = grind,
@@ -217,25 +253,46 @@ fun PrepareScreen(
         onOpenConverter = onOpenConverter,
         modifier = Modifier.tourAnchor("grind_card"),
       )
-      val canStartScaleless = canStartScaleless(ui.target != null, doseText, ratioText, recipeDoseText.takeIf { recipeDoseEditable })
+      val canStartScaleless = canStartScaleless(
+        hasTarget = ui.target != null,
+        doseText = doseText,
+        ratioText = ratioText,
+        recipeDoseText = recipeDoseText.takeIf { recipeDoseEditable },
+      )
       val startScaleless = {
         if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         viewModel.startScalelessSession()
         onStart()
       }
+      val buttons = startButtons(useScale = ui.useScale, ready = ui.canStart, espresso = ui.isEspresso)
       if (ui.useScale) {
+        // "Empezar" con un espresso y la báscula sin conectar pide conectarla; no abre la sesión (D49).
+        val connect = connectRequest(ui.card)
         Column(verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
           AntButton(
             text = stringResource(R.string.prepare_start),
             onClick = {
-              if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-              viewModel.startSession()
-              onStart()
+              if (buttons.main == StartAction.CONNECT) {
+                when (connect) {
+                  ConnectRequest.GRANT_PERMISSIONS -> actions.onGrantPermissions()
+                  ConnectRequest.ENABLE_BLUETOOTH -> actions.onEnableBluetooth()
+                  ConnectRequest.OPEN_SHEET -> actions.onOpenSheet()
+                  null -> Unit
+                }
+              } else {
+                if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                viewModel.startSession()
+                onStart()
+              }
             },
             modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start").testTag("prepare_start"),
             type = AntButtonType.Primary,
             size = AntSize.Large,
-            enabled = ui.canStart,
+            enabled = when (buttons.main) {
+              StartAction.SCALE -> espressoInputOk
+              StartAction.CONNECT -> connect != null
+              else -> false
+            },
           )
           if (!ui.canStart) {
             AntText(
@@ -244,25 +301,37 @@ fun PrepareScreen(
               type = AntTextType.Secondary,
             )
           }
-          // El respaldo sin báscula (SPEC-007): la báscula no interviene.
-          AntButton(
-            text = stringResource(R.string.prepare_start_scaleless),
-            onClick = startScaleless,
-            modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
-            type = AntButtonType.Link,
-            enabled = canStartScaleless,
-          )
+          // El respaldo sin báscula (SPEC-007): la báscula no interviene. Un espresso no lo tiene.
+          if (buttons.scalelessLink) {
+            AntButton(
+              text = stringResource(R.string.prepare_start_scaleless),
+              onClick = startScaleless,
+              modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
+              type = AntButtonType.Link,
+              enabled = canStartScaleless,
+            )
+          }
         }
       } else {
         // Sin báscula, el único "Empezar" es el de la preparación sin báscula; conserva su ancla y su paso del recorrido.
-        AntButton(
-          text = stringResource(R.string.prepare_start),
-          onClick = startScaleless,
-          modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
-          type = AntButtonType.Primary,
-          size = AntSize.Large,
-          enabled = canStartScaleless,
-        )
+        // Con una referencia de espresso ya elegida queda deshabilitado y avisa (D50).
+        Column(verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+          AntButton(
+            text = stringResource(R.string.prepare_start),
+            onClick = startScaleless,
+            modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
+            type = AntButtonType.Primary,
+            size = AntSize.Large,
+            enabled = buttons.main == StartAction.SCALELESS && canStartScaleless,
+          )
+          if (buttons.main == StartAction.BLOCKED) {
+            AntText(
+              stringResource(R.string.prepare_espresso_needs_scale),
+              Modifier.fillMaxWidth().testTag("prepare_start_hint"),
+              type = AntTextType.Secondary,
+            )
+          }
+        }
       }
     }
   }
@@ -312,8 +381,8 @@ fun PrepareScreen(
     val brews by pickerViewModel.brews.collectAsStateWithLifecycle()
     val catalog by pickerViewModel.catalog.ui.collectAsStateWithLifecycle()
     TargetPicker(
-      recipes = recipes,
-      brews = brews,
+      recipes = pickableRecipes(recipes, ui.useScale),
+      brews = pickableBrews(brews, ui.useScale),
       active = ui.target?.key,
       onSelect = {
         viewModel.selectTarget(it)
@@ -354,8 +423,10 @@ private fun DoseCard(
   recipeDoseText: String?,
   onRecipeDoseText: (String) -> Unit,
   onWeighBeans: (() -> Unit)?,
+  espresso: EspressoTexts,
 ) {
   AntCard(Modifier.fillMaxWidth().tourAnchor("prepare_dose_card").testTag("prepare_dose_card")) {
+    val espressoRecipe = ui.espressoTarget
     if (ui.target != null) {
       Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm)) {
         if (recipeDoseText != null) {
@@ -366,7 +437,7 @@ private fun DoseCard(
               onRecipeDoseText(it)
               viewModel.setRecipeDose(it)
             },
-            valid = parseFreeDose(recipeDoseText) != null,
+            valid = (if (espressoRecipe != null) parseEspressoDose(recipeDoseText) else parseFreeDose(recipeDoseText)) != null,
             tag = "prepare_dose",
             modifier = Modifier.weight(1f),
             suffix = stringResource(R.string.prepare_grams),
@@ -374,17 +445,20 @@ private fun DoseCard(
         } else {
           DoseValue(stringResource(R.string.prepare_dose), stringResource(R.string.prepare_empty_value), "prepare_dose", Modifier.weight(1f))
         }
-        DoseValue(
-          label = stringResource(R.string.prepare_ratio),
-          value = ui.recipeRatio?.let { stringResource(R.string.prepare_ratio_value, formatRatio(it)) } ?: stringResource(R.string.prepare_empty_value),
-          tag = "prepare_ratio",
-          modifier = Modifier.weight(1f),
-        )
-        WaterValue(ui, Modifier.weight(1f))
+        if (espressoRecipe != null) {
+          // Un espresso: Dosis, Rendimiento y Ratio.
+          YieldValue(ui.waterG, Modifier.weight(1f))
+          RatioValue(ui.recipeRatio, Modifier.weight(1f))
+        } else {
+          RatioValue(ui.recipeRatio, Modifier.weight(1f))
+          WaterValue(ui, Modifier.weight(1f))
+        }
       }
+      val dose = recipeDoseText
+      val doseInvalid = dose != null && (if (espressoRecipe != null) parseEspressoDose(dose) else parseFreeDose(dose)) == null
       when {
-        recipeDoseText != null && parseFreeDose(recipeDoseText) == null -> AntText(
-          stringResource(R.string.prepare_dose_range_error),
+        doseInvalid -> AntText(
+          stringResource(if (espressoRecipe != null) R.string.prepare_espresso_range_error else R.string.prepare_dose_range_error),
           Modifier.testTag("prepare_range_error"),
           type = AntTextType.Danger,
           style = AntTheme.typography.textSM,
@@ -396,8 +470,32 @@ private fun DoseCard(
           style = AntTheme.typography.textSM,
         )
       }
+      if (espressoRecipe?.timeMinS != null && espressoRecipe.timeMaxS != null) {
+        AntText(
+          stringResource(R.string.espresso_time_range, espressoRecipe.timeMinS, espressoRecipe.timeMaxS),
+          Modifier.testTag("prepare_espresso_range"),
+          type = AntTextType.Secondary,
+          style = AntTheme.typography.textSM,
+        )
+      }
     } else {
-      FreeFields(ui, viewModel, doseText, onDoseText, ratioText, onRatioText)
+      // Un espresso solo se prepara con báscula: sin ella no se ofrece el selector (SPEC-015, revisión 2).
+      if (ui.useScale) {
+        AntSegmented(
+          options = listOf(
+            AntSegmentedOption(FreeKind.FILTER, stringResource(R.string.prepare_kind_filter)),
+            AntSegmentedOption(FreeKind.ESPRESSO, stringResource(R.string.prepare_kind_espresso)),
+          ),
+          selected = ui.freeKind,
+          onSelect = viewModel::setFreeKind,
+          modifier = Modifier.fillMaxWidth().testTag("prepare_kind"),
+        )
+      }
+      if (ui.freeKind == FreeKind.ESPRESSO) {
+        EspressoFreeFields(espresso)
+      } else {
+        FreeFields(ui, viewModel, doseText, onDoseText, ratioText, onRatioText)
+      }
     }
     // Con la báscula conectada: pesar el café en grano antes de molerlo y usarlo como dosis.
     if (onWeighBeans != null) {
@@ -461,6 +559,79 @@ private fun FreeFields(
   }
 }
 
+/** Los textos de la entrada libre de espresso y cómo se cambian (dosis, rendimiento, tiempo mínimo y máximo). */
+private class EspressoTexts(
+  val dose: String,
+  val yield: String,
+  val min: String,
+  val max: String,
+  val onChange: (dose: String, yield: String, min: String, max: String) -> Unit,
+)
+
+/** Dosis, rendimiento (opcional) y ratio, y debajo el rango de tiempo del shot (opcional, los dos o ninguno). */
+@Composable
+private fun EspressoFreeFields(texts: EspressoTexts) {
+  val doseValid = parseEspressoDose(texts.dose) != null
+  val yieldValid = texts.yield.isBlank() || parseEspressoYield(texts.yield) != null
+  val timesValid = isShotRangeValid(texts.min, texts.max)
+  val optional = stringResource(R.string.prepare_optional)
+  val ratio = parseEspressoDose(texts.dose)?.let { dose -> parseEspressoYield(texts.yield)?.let { it / dose } }
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm)) {
+    DoseInput(
+      label = stringResource(R.string.prepare_dose),
+      value = texts.dose,
+      onValueChange = { texts.onChange(it, texts.yield, texts.min, texts.max) },
+      valid = doseValid,
+      tag = "prepare_dose",
+      modifier = Modifier.weight(1f),
+      suffix = stringResource(R.string.prepare_grams),
+    )
+    DoseInput(
+      label = stringResource(R.string.prepare_yield),
+      value = texts.yield,
+      onValueChange = { texts.onChange(texts.dose, it, texts.min, texts.max) },
+      valid = yieldValid,
+      tag = "prepare_yield",
+      modifier = Modifier.weight(1f),
+      suffix = stringResource(R.string.prepare_grams),
+      placeholder = optional,
+    )
+    RatioValue(ratio, Modifier.weight(1f))
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm)) {
+    DoseInput(
+      label = stringResource(R.string.prepare_time_min),
+      value = texts.min,
+      onValueChange = { texts.onChange(texts.dose, texts.yield, it, texts.max) },
+      valid = timesValid,
+      tag = "prepare_time_min",
+      modifier = Modifier.weight(1f),
+      suffix = stringResource(R.string.prepare_seconds),
+      placeholder = optional,
+      keyboardType = KeyboardType.Number,
+    )
+    DoseInput(
+      label = stringResource(R.string.prepare_time_max),
+      value = texts.max,
+      onValueChange = { texts.onChange(texts.dose, texts.yield, texts.min, it) },
+      valid = timesValid,
+      tag = "prepare_time_max",
+      modifier = Modifier.weight(1f),
+      suffix = stringResource(R.string.prepare_seconds),
+      placeholder = optional,
+      keyboardType = KeyboardType.Number,
+    )
+  }
+  if (!doseValid || !yieldValid || !timesValid) {
+    AntText(
+      stringResource(R.string.prepare_espresso_range_error),
+      Modifier.testTag("prepare_range_error"),
+      type = AntTextType.Danger,
+      style = AntTheme.typography.textSM,
+    )
+  }
+}
+
 /** La etiqueta de una columna de la tarjeta de dosis: la misma para los campos y para los valores calculados. */
 @Composable
 private fun DoseLabel(text: String) {
@@ -477,6 +648,8 @@ private fun DoseInput(
   modifier: Modifier,
   prefix: String? = null,
   suffix: String? = null,
+  placeholder: String? = null,
+  keyboardType: KeyboardType = KeyboardType.Decimal,
 ) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xxs)) {
     DoseLabel(label)
@@ -484,10 +657,11 @@ private fun DoseInput(
       value = value,
       onValueChange = onValueChange,
       modifier = Modifier.fillMaxWidth().testTag(tag),
+      placeholder = placeholder,
       prefix = prefix?.let { { AntText(it, type = AntTextType.Secondary) } },
       suffix = suffix?.let { { AntText(it, type = AntTextType.Secondary) } },
       status = if (valid) AntInputStatus.Default else AntInputStatus.Error,
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+      keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
     )
   }
 }
@@ -520,6 +694,30 @@ private fun DoseValue(label: String, value: String, tag: String, modifier: Modif
       }
     }
   }
+}
+
+/** El ratio de solo lectura de la tarjeta de dosis; "—" sin él. */
+@Composable
+private fun RatioValue(ratio: Double?, modifier: Modifier) {
+  DoseValue(
+    label = stringResource(R.string.prepare_ratio),
+    value = ratio?.let { stringResource(R.string.prepare_ratio_value, formatRatio(it)) } ?: stringResource(R.string.prepare_empty_value),
+    tag = "prepare_ratio",
+    modifier = modifier,
+  )
+}
+
+/** El rendimiento objetivo de un espresso con receta; "—" sin él. */
+@Composable
+private fun YieldValue(yieldG: Double, modifier: Modifier) {
+  val known = yieldG > 0
+  DoseValue(
+    label = stringResource(R.string.prepare_yield),
+    value = if (known) formatGrams(yieldG) else stringResource(R.string.prepare_empty_value),
+    tag = "prepare_yield",
+    modifier = modifier,
+    suffix = if (known) stringResource(R.string.prepare_grams) else null,
+  )
 }
 
 @Composable

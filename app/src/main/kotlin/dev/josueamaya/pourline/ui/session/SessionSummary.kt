@@ -41,6 +41,7 @@ import dev.josueamaya.pourline.ui.scale.StabilitySection
 import dev.josueamaya.pourline.ui.scale.fitView
 import dev.josueamaya.pourline.ui.scale.formatDuration
 import dev.josueamaya.pourline.ui.scale.formatNumber
+import dev.josueamaya.pourline.ui.scale.interruptedTextRes
 import dev.josueamaya.pourline.ui.scale.textRes
 import dev.josueamaya.pourline.ui.theme.AntSize
 import dev.josueamaya.pourline.ui.theme.AntTheme
@@ -86,7 +87,7 @@ internal fun SessionSummary(
     verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
   ) {
     SaveBanner(saved)
-    if (summary.interrupted) AntAlert(message = stringResource(R.string.brew_summary_interrupted), type = AntStatus.Warning)
+    summary.interruptedTextRes()?.let { AntAlert(message = stringResource(it), type = AntStatus.Warning) }
     if (scaleless) {
       AntTag(stringResource(R.string.history_row_scaleless), Modifier.testTag("summary_scaleless"), color = AntTagColor.Primary)
     }
@@ -217,7 +218,7 @@ private fun ExpertSummary(ui: ScaleUiState, summary: BrewSummary, mode: Experien
 }
 
 @Composable
-private fun SaveBanner(saved: SavedBrew?) {
+internal fun SaveBanner(saved: SavedBrew?) {
   when (saved) {
     SavedBrew.Saving -> AntAlert(message = stringResource(R.string.summary_saving), modifier = Modifier.testTag("summary_save_state"))
     is SavedBrew.Saved ->

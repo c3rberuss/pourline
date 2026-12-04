@@ -3,6 +3,7 @@ package dev.josueamaya.pourline.history
 import dev.josueamaya.pourline.brew.BrewConfig
 import dev.josueamaya.pourline.brew.BrewEffect
 import dev.josueamaya.pourline.brew.BrewFit
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.brew.FinishedBrew
 import dev.josueamaya.pourline.brew.PlannedAmounts
@@ -75,7 +76,7 @@ class BrewRepositoryMappingTest {
     assertEquals(7L, entity.referenceId)
     assertEquals("V60 clásica", entity.referenceName)
     assertEquals(250.0, entity.targetWaterG!!, 0.0)
-    assertEquals(target.curve.endMs, entity.targetEndMs)
+    assertEquals(target.curve!!.endMs, entity.targetEndMs)
     assertNull(entity.fitScore)
   }
 
@@ -166,5 +167,46 @@ class BrewRepositoryMappingTest {
     assertEquals(WeightUnit.OUNCES, entity.unit)
     assertEquals(ScaleModel.DOT, entity.scaleModel)
     assertTrue(entity.simulated)
+  }
+
+  @Test
+  fun `an espresso stores its first drops and its frozen target`() {
+    val finished = scalelessFinished(PlannedAmounts(18.0, 36.0)).copy(firstDropMs = 6_000)
+    val context = scalelessContext(details = BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 5))
+      .copy(espresso = EspressoTarget(36.0, 25, 30))
+
+    val entity = brewEntity(finished, context, preview)
+
+    assertEquals(6_000L, entity.firstDropMs)
+    assertEquals(36.0, entity.targetYieldG!!, 0.0)
+    assertEquals(25, entity.targetTimeMinS)
+    assertEquals(30, entity.targetTimeMaxS)
+    assertEquals(5, entity.preinfusionS)
+    assertEquals(BrewMethod.ESPRESSO, entity.method)
+  }
+
+  @Test
+  fun `a filter brew leaves the espresso columns empty`() {
+    val entity = brewEntity(scalelessFinished(PlannedAmounts(15.0, 250.0)), scalelessContext(), preview)
+
+    assertNull(entity.firstDropMs)
+    assertNull(entity.preinfusionS)
+    assertNull(entity.targetYieldG)
+    assertNull(entity.targetTimeMinS)
+    assertNull(entity.targetTimeMaxS)
+  }
+
+  @Test
+  fun `a reference without curve or fit stores the reference and no fit`() {
+    val target = UsedTarget(ReferenceType.RECIPE, 9, "Espresso 1:2", curve = null, fit = null)
+
+    val entity = brewEntity(scalelessFinished(PlannedAmounts(18.0, 36.0)), scalelessContext(target), preview)
+
+    assertEquals(ReferenceType.RECIPE, entity.referenceType)
+    assertEquals(9L, entity.referenceId)
+    assertEquals("Espresso 1:2", entity.referenceName)
+    assertNull(entity.targetWaterG)
+    assertNull(entity.targetEndMs)
+    assertNull(entity.fitScore)
   }
 }

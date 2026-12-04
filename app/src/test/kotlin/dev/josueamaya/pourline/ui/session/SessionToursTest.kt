@@ -3,7 +3,10 @@ package dev.josueamaya.pourline.ui.session
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.BrewState
 import dev.josueamaya.pourline.brew.BrewSummary
+import dev.josueamaya.pourline.brew.EspressoPhase
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.FinishReason
+import dev.josueamaya.pourline.session.EspressoUi
 import dev.josueamaya.pourline.session.PrepState
 import dev.josueamaya.pourline.session.ScaleUiState
 import dev.josueamaya.pourline.ui.tour.Tours
@@ -74,5 +77,12 @@ class SessionToursTest {
   fun `active disables the tour`() {
     assertFalse(sessionTourEnabled(active()))
     assertTrue(sessionTourEnabled(finished()))
+  }
+
+  @Test
+  fun `no session tour in an espresso session`() {
+    val shot = EspressoUi(EspressoPhase.ARMED, doseG = 18.0, target = EspressoTarget(36.0, null, null), firstDropMs = null)
+    assertNull(sessionTour(armed(prep = PrepState(espresso = true)).copy(espresso = shot)))
+    assertNull(sessionTour(finished().copy(espresso = shot)))
   }
 }

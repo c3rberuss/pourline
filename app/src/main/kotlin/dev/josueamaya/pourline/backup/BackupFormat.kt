@@ -13,7 +13,8 @@ internal const val APP_ID = "pourline"
 
 /**
  * Versión de este formato, independiente de la versión del esquema de Room. La 2 añade los campos del catálogo de recetas
- * (SPEC-012). La 3 añade `beverageG` y el método `V60_NEO` (SPEC-014). El lector sigue aceptando la 1 y la 2.
+ * (SPEC-012); la 3, los campos del espresso y el ajuste del aviso (SPEC-015), y `beverageG` y el método `V60_NEO`
+ * (SPEC-014). El lector sigue aceptando la 1 y la 2.
  */
 internal const val FORMAT_VERSION = 3
 

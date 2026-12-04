@@ -264,4 +264,37 @@ class BrewEditFormTest {
     assertTrue(initial.copy(beverage = "").isDirty(initial))
     assertFalse(initial.copy().isDirty(initial))
   }
+
+  // --- Espresso (SPEC-015) ---
+
+  @Test
+  fun `preinfusion accepts whole seconds from 0 to 60`() {
+    val espresso = BrewEditForm(method = BrewMethod.ESPRESSO)
+    for (value in listOf("", "0", "5", "60", " 12 ")) assertTrue(value, espresso.copy(preinfusion = value).isValid)
+    for (value in listOf("-1", "61", "5,5", "abc", "100")) {
+      assertFalse(value, espresso.copy(preinfusion = value).isValid)
+      assertTrue(value, espresso.copy(preinfusion = value).preinfusionInvalid)
+    }
+    assertEquals(8, espresso.copy(preinfusion = "8").toDetails().preinfusionS)
+    assertNull(espresso.copy(preinfusion = "").toDetails().preinfusionS)
+    // Fuera del espresso la preinfusión no cuenta ni se guarda.
+    assertTrue(BrewEditForm(method = BrewMethod.V60, preinfusion = "abc").isValid)
+    assertNull(BrewEditForm(method = BrewMethod.V60, preinfusion = "8").toDetails().preinfusionS)
+    assertEquals("8", BrewEditForm.from(BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 8)).preinfusion)
+  }
+
+  @Test
+  fun `a scaleless brew requires water whatever its method`() {
+    val filter = BrewEditForm(scaleless = true, method = BrewMethod.V60, dose = "15", water = "")
+    assertFalse(filter.isValid)
+    assertTrue(filter.waterInvalid)
+    assertNull(filter.amounts())
+    assertFalse(BrewEditForm(scaleless = true, method = null, dose = "15", water = "").isValid)
+    // Un espresso sin báscula (método cambiado a mano) tampoco admite un rendimiento vacío.
+    val espresso = BrewEditForm(scaleless = true, method = BrewMethod.ESPRESSO, dose = "18", water = "")
+    assertFalse(espresso.isValid)
+    assertTrue(espresso.waterInvalid)
+    assertNull(espresso.amounts())
+    assertEquals(PlannedAmounts(18.0, 36.0), espresso.copy(water = "36").amounts())
+  }
 }

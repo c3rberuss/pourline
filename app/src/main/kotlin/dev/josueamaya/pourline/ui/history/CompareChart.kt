@@ -20,14 +20,17 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import dev.josueamaya.pourline.brew.BrewSample
 import dev.josueamaya.pourline.brew.ChartAxis
+import dev.josueamaya.pourline.brew.EspressoChartAxis
 import dev.josueamaya.pourline.brew.downsample
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.ui.scale.BottomPadding
 import dev.josueamaya.pourline.ui.scale.ChartHeight
 import dev.josueamaya.pourline.ui.scale.ChartScale
+import dev.josueamaya.pourline.ui.scale.ESPRESSO_TIME_TICK_MS
 import dev.josueamaya.pourline.ui.scale.GutterWidth
 import dev.josueamaya.pourline.ui.scale.PlotArea
+import dev.josueamaya.pourline.ui.scale.TIME_TICK_BASE_MS
 import dev.josueamaya.pourline.ui.scale.TopPadding
 import dev.josueamaya.pourline.ui.scale.brewChartColors
 import dev.josueamaya.pourline.ui.scale.drawGridAndLabels
@@ -48,12 +51,17 @@ private fun CompareKind.valueOf(sample: BrewSample, unit: WeightUnit): Double =
 
 /**
  * Topes de la comparación: el tiempo llega hasta [xMaxMs] y el eje Y hasta el máximo de las dos series (con
- * [ChartAxis]), así que las dos preparaciones se leen contra la misma escala. En un solo eje, `waterTop` y
+ * [ChartAxis], o [EspressoChartAxis] con [espresso]), así que las dos preparaciones se leen contra la misma escala. En un solo eje, `waterTop` y
  * `flowTop` valen lo mismo.
  */
-internal fun compareScale(series: List<CompareSeries>, kind: CompareKind, unit: WeightUnit, xMaxMs: Long): ChartScale {
+internal fun compareScale(series: List<CompareSeries>, kind: CompareKind, unit: WeightUnit, xMaxMs: Long, espresso: Boolean = false): ChartScale {
   var max = 0.0
   for (s in series) for (sample in s.samples) if (sample.valid) max = maxOf(max, kind.valueOf(sample, unit))
+  // Dos espressos usan los ejes de un espresso (SPEC-015, D41); en cualquier otro caso, los de siempre.
+  if (espresso) {
+    val top = if (kind == CompareKind.WATER) EspressoChartAxis.yieldTop(max, unit) else EspressoChartAxis.flowTop(max, unit)
+    return ChartScale(EspressoChartAxis.timeTopMs(xMaxMs), top, top)
+  }
   val top = if (kind == CompareKind.WATER) ChartAxis.waterTop(max, unit) else ChartAxis.flowTop(max, unit)
   return ChartScale(ChartAxis.timeTopMs(xMaxMs), top, top)
 }
@@ -73,6 +81,7 @@ fun CompareChart(
   description: String,
   modifier: Modifier = Modifier,
   fillHeight: Boolean = false,
+  espresso: Boolean = false,
 ) {
   val colors = brewChartColors(AntTheme.colors)
   val labelStyle = AntTheme.typography.textSM.copy(color = colors.axisLabel)
@@ -81,7 +90,7 @@ fun CompareChart(
   var widthPx by remember { mutableIntStateOf(0) }
   val plotWidthPx = (widthPx - with(density) { GutterWidth.roundToPx() + RightPadding.roundToPx() }).coerceAtLeast(0)
 
-  val scale = remember(series, kind, unit, xMaxMs) { compareScale(series, kind, unit, xMaxMs) }
+  val scale = remember(series, kind, unit, xMaxMs, espresso) { compareScale(series, kind, unit, xMaxMs, espresso) }
   val lines = remember(series, kind, unit, plotWidthPx, scale.xTopMs) {
     series.map { s -> downsample(s.samples, plotWidthPx, scale.xTopMs) { kind.valueOf(it, unit) } }
   }
@@ -99,7 +108,7 @@ fun CompareChart(
       top = TopPadding.toPx(),
       bottom = size.height - BottomPadding.toPx(),
     )
-    drawGridAndLabels(plot, scale, colors, measurer, labelStyle, unitLabel, unitLabel, showFlowAxis = false, leftTitleColor = colors.axisLabel)
+    drawGridAndLabels(plot, scale, colors, measurer, labelStyle, unitLabel, unitLabel, showFlowAxis = false, leftTitleColor = colors.axisLabel, timeTickBaseMs = if (espresso) ESPRESSO_TIME_TICK_MS else TIME_TICK_BASE_MS)
     series.forEachIndexed { i, s -> drawLineSeries(plot, scale, lines[i], scale.waterTop, s.color) }
   }
 }

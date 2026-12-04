@@ -12,6 +12,7 @@ import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.recipe.RecipeValidator
 import dev.josueamaya.pourline.ui.prepare.parseFreeDose
 import dev.josueamaya.pourline.ui.prepare.parseOneDecimal
+import dev.josueamaya.pourline.ui.session.parsePreinfusion
 import kotlin.math.roundToLong
 
 sealed interface TempResult {
@@ -80,6 +81,8 @@ data class BrewEditForm(
   val water: String = "",
   /** Gramos de bebida en la taza, como se escriben; vacía si no se pesó. Vale en toda preparación (SPEC-014 US-6). */
   val beverage: String = "",
+  /** Segundos de preinfusión, como se escriben (SPEC-015); vacío si no hay. Solo cuenta con el método espresso. */
+  val preinfusion: String = "",
 ) {
   val tempResult: TempResult get() = parseWaterTemp(waterTemp)
 
@@ -88,12 +91,19 @@ data class BrewEditForm(
   /** Una dosis vacía vale (la preparación puede no tener dosis); escrita, de 5 a 60 g con un decimal. */
   val doseInvalid: Boolean get() = scaleless && dose.isNotBlank() && parseFreeDose(dose) == null
 
+  /** El método es espresso (SPEC-015): hay preinfusión. */
+  val isEspresso: Boolean get() = method == BrewMethod.ESPRESSO
+
+  /** El agua (en un espresso, el rendimiento) de una preparación sin báscula es obligatoria, sea cual sea el método. */
   val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
 
   /** Una bebida vacía vale (no se pesó); escrita, más de 0 y hasta 1000 g con un decimal. */
   val beverageInvalid: Boolean get() = beverage.isNotBlank() && parseBrewWater(beverage) == null
 
-  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !beverageInvalid
+  /** Vacía vale; escrita, segundos enteros de 0 a 60. */
+  val preinfusionInvalid: Boolean get() = isEspresso && preinfusion.isNotBlank() && parsePreinfusion(preinfusion) == null
+
+  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !beverageInvalid && !preinfusionInvalid
 
   /** El peso de la bebida escrito; `null` si está vacío o no vale. */
   fun beverageG(): Double? = parseBrewWater(beverage)
@@ -121,6 +131,7 @@ data class BrewEditForm(
     waterTempC = (tempResult as? TempResult.Valid)?.celsius,
     notes = notes,
     rating = rating,
+    preinfusionS = parsePreinfusion(preinfusion),
   ).normalized()
 
   companion object {
@@ -143,6 +154,7 @@ data class BrewEditForm(
       dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
       water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
       beverage = beverageG?.let(::formatOneDecimal).orEmpty(),
+      preinfusion = details.preinfusionS?.toString().orEmpty(),
     )
 
     /**

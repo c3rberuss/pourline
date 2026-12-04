@@ -51,6 +51,12 @@ data class RecipeEntity(
   val sourceUrl: String? = null,
   /** La clave de catálogo de la que viene la receta (también la de las antiguas de fábrica); sin índice. */
   val catalogKey: String? = null,
+  // SPEC-015: solo en las recetas de espresso; `null` en las demás.
+  /** El rendimiento objetivo, en gramos. */
+  val yieldG: Double? = null,
+  /** El rango de tiempo del shot, en segundos. */
+  val shotTimeMinS: Int? = null,
+  val shotTimeMaxS: Int? = null,
 )
 
 @Entity(

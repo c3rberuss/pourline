@@ -6,6 +6,7 @@ import dev.josueamaya.pourline.ui.theme.AntColorRole
 import dev.josueamaya.pourline.ui.theme.AntColors
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.GuideState
+import dev.josueamaya.pourline.brew.ShotResult
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.brew.TargetStage
 import dev.josueamaya.pourline.recipe.StageType
@@ -102,4 +103,15 @@ fun timedStepView(guide: GuideState?, curve: TargetCurve?, tMs: Long?): TimedSte
   val duration = stage.endMs - stage.startMs
   val fraction = if (duration <= 0) 1f else ((tMs - stage.startMs).toFloat() / duration).coerceIn(0f, 1f)
   return TimedStepView(stage.index + 1, curve.stages.size, (stage.endMs - tMs).coerceAtLeast(0), fraction)
+}
+
+/** Las primeras gotas de un espresso en segundos enteros ("8 s"): se trunca, como el reloj. */
+fun formatFirstDrops(ms: Long): String = String.format(Locale.ROOT, "%d s", (ms / 1000).coerceAtLeast(0))
+
+/** El texto de cada resultado del tiempo del shot frente al rango objetivo. */
+@StringRes
+fun ShotResult.textRes(): Int = when (this) {
+  ShotResult.IN_RANGE -> R.string.espresso_shot_in_range
+  ShotResult.SHORT -> R.string.espresso_shot_short
+  ShotResult.LONG -> R.string.espresso_shot_long
 }

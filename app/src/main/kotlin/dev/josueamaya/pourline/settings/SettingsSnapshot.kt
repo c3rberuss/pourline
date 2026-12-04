@@ -26,6 +26,7 @@ data class SettingsSnapshot(
   val stageSound: Boolean? = null,
   val defaultGrinderId: Long? = null,
   val grinderCatalogVersion: Int? = null,
+  val espressoAlertOffsetG: Float? = null,
 )
 
 /**

@@ -396,7 +396,7 @@ class BrewDetailScreenTest {
 
   @Test
   fun theRecipeNameIsShownInTheFactsForCatalogReferences() {
-    val curve = TestBrews.usedTarget().curve
+    val curve = TestBrews.usedTarget().curve!!
     val target = dev.josueamaya.pourline.history.UsedTarget(
       dev.josueamaya.pourline.history.ReferenceType.CATALOG,
       null,

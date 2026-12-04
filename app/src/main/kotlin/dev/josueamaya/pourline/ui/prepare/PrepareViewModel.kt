@@ -3,12 +3,14 @@ package dev.josueamaya.pourline.ui.prepare
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josueamaya.pourline.ble.BluetoothEnvironment
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.toGrams
 import dev.josueamaya.pourline.coffee.PickedCoffee
 import dev.josueamaya.pourline.grinder.GrindCardState
 import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.session.ActiveTarget
 import dev.josueamaya.pourline.session.BrewPlan
+import dev.josueamaya.pourline.session.CancelledShot
 import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.session.ScaleError
 import dev.josueamaya.pourline.session.ScaleMemory
@@ -50,9 +52,21 @@ data class PrepareUiState(
   val capturedDoseG: Double? = null,
   /** Sube con cada "Usar" de Pesar granos: Preparar vuelve a leer entonces sus campos de dosis. */
   val beanWeighs: Int = 0,
+  /** Lo que se prepara sin receta: filtrado o espresso (SPEC-015). */
+  val freeKind: FreeKind = FreeKind.FILTER,
+  /** La entrada libre de espresso (en memoria; dosis 18 g al empezar). */
+  val espressoFree: EspressoFreeInput = EspressoFreeInput(),
+  /** El shot de espresso cancelado sin guardar, por dar por visto; ver [ScaleUiState.cancelledShot]. */
+  val cancelledShot: CancelledShot? = null,
 ) {
-  /** El ratio agua:café de la receta; `null` sin dosis. */
-  val recipeRatio: Double? get() = recipeDoseG?.takeIf { it > 0 }?.let { waterG / it }
+  /** El objetivo de la receta elegida si es de espresso; `null` con otra receta o sin ella. */
+  val espressoTarget: EspressoTarget? get() = target?.espresso
+
+  /** Lo que se va a preparar es un espresso: la receta elegida o, sin receta, la entrada libre. */
+  val isEspresso: Boolean get() = if (target != null) target.espresso != null else freeKind == FreeKind.ESPRESSO
+
+  /** El ratio agua:café de la receta; `null` sin dosis o, en un espresso, sin rendimiento. */
+  val recipeRatio: Double? get() = recipeDoseG?.takeIf { it > 0 && waterG > 0 }?.let { waterG / it }
 
   /** La receta se ha escalado a una dosis distinta de la suya. */
   val recipeScaled: Boolean get() = recipeNominalDoseG != null && recipeDoseG != recipeNominalDoseG
@@ -73,15 +87,27 @@ class PrepareViewModel(
   private val permissions = MutableStateFlow(bluetooth.permissionsGranted())
 
   private val environment: Flow<Pair<Boolean, Boolean>> = combine(permissions, bluetooth.enabled) { p, e -> p to e }
-  private val plan: Flow<BrewPlan> = combine(defaults.defaultDoseG, defaults.defaultRatio, ::BrewPlan)
+  private val freeKind = MutableStateFlow(FreeKind.FILTER)
+  private val espressoFree = MutableStateFlow(EspressoFreeInput())
+
+  // Sin báscula, la entrada libre es siempre de filtrado (D46); la elección se conserva para cuando vuelva «Con báscula».
+  private val plan: Flow<BrewPlan> =
+    combine(defaults.defaultDoseG, defaults.defaultRatio, freeKind, espressoFree, scaleMode.useScale) { dose, ratio, kind, espresso, useScale ->
+      planOf(dose, ratio, effectiveFreeKind(kind, useScale), espresso)
+    }
 
   private val scaleSide: Flow<ScaleSide> =
     combine(manager.target, memory.lastScale, scaleMode.useScale, manager.beanWeighs, ::ScaleSide)
 
   private data class ScaleSide(val target: ScaleTarget?, val remembered: RememberedScale?, val useScale: Boolean, val beanWeighs: Int)
 
-  val ui: StateFlow<PrepareUiState> = combine(manager.ui, scaleSide, environment, plan) { scale, side, env, brewPlan ->
-    build(scale, side.target, side.remembered, env.first, env.second, brewPlan, side.useScale, side.beanWeighs)
+  private val free: Flow<Pair<FreeKind, EspressoFreeInput>> = combine(freeKind, espressoFree) { kind, input -> kind to input }
+
+  val ui: StateFlow<PrepareUiState> = combine(manager.ui, scaleSide, environment, plan, free) { scale, side, env, brewPlan, free ->
+    build(
+      scale, side.target, side.remembered, env.first, env.second, brewPlan, side.useScale, side.beanWeighs,
+      effectiveFreeKind(free.first, side.useScale), free.second,
+    )
   }.stateIn(
     viewModelScope,
     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -91,9 +117,16 @@ class PrepareViewModel(
       memory.lastScale.value,
       permissions.value,
       bluetooth.enabled.value,
-      BrewPlan(defaults.defaultDoseG.value, defaults.defaultRatio.value),
+      planOf(
+        defaults.defaultDoseG.value,
+        defaults.defaultRatio.value,
+        effectiveFreeKind(freeKind.value, scaleMode.useScale.value),
+        espressoFree.value,
+      ),
       scaleMode.useScale.value,
       manager.beanWeighs.value,
+      effectiveFreeKind(freeKind.value, scaleMode.useScale.value),
+      espressoFree.value,
     ),
   )
 
@@ -114,6 +147,8 @@ class PrepareViewModel(
     plan: BrewPlan,
     useScale: Boolean,
     beanWeighs: Int,
+    kind: FreeKind,
+    espressoInput: EspressoFreeInput,
   ): PrepareUiState {
     val target = scale.target
     return PrepareUiState(
@@ -129,15 +164,27 @@ class PrepareViewModel(
       target = target,
       coffee = scale.coffee,
       plan = plan,
-      waterG = targetWaterG(target, null, plan),
+      // Con espresso sin receta, el agua es el rendimiento escrito (0 si no hay).
+      waterG = if (target == null && plan.espresso != null) plan.espresso.yieldG ?: 0.0 else targetWaterG(target, null, plan),
       recipeDoseG = target?.let { it.scaledDoseG ?: it.nominalDoseG },
       recipeNominalDoseG = target?.nominalDoseG,
       canStart = scale.connection == ConnectionState.Ready,
       useScale = useScale,
       capturedDoseG = scale.dose?.let { toGrams(it, scale.unit) },
       beanWeighs = beanWeighs,
+      freeKind = kind,
+      espressoFree = espressoInput,
+      cancelledShot = scale.cancelledShot,
     )
   }
+
+  /** El plan de Preparar: el filtrado de siempre, o el espresso libre con su objetivo (D36). */
+  private fun planOf(doseG: Double, ratio: Double, kind: FreeKind, espresso: EspressoFreeInput): BrewPlan =
+    if (kind == FreeKind.ESPRESSO) {
+      BrewPlan(espresso.doseG, ratio = espresso.yieldG?.let { it / espresso.doseG } ?: 0.0, espresso = espresso.target)
+    } else {
+      BrewPlan(doseG, ratio)
+    }
 
   /** Vuelve a leer los permisos (al volver de su diálogo o de Ajustes). */
   fun refreshPermissions() {
@@ -173,6 +220,20 @@ class PrepareViewModel(
 
   fun requestNewCoffee() = manager.requestNewCoffee()
 
+  /** Sin receta, elige entre filtrado y espresso (en memoria). */
+  fun setFreeKind(kind: FreeKind) {
+    freeKind.value = kind
+  }
+
+  /** La entrada libre de espresso ya validada (en memoria); una dosis distinta de la capturada deja sin efecto a esta. */
+  fun setEspressoFree(input: EspressoFreeInput) {
+    espressoFree.value = input
+    forgetOtherCapturedDose(input.doseG)
+  }
+
+  /** Preparar ya mostró el aviso del shot cancelado. */
+  fun acknowledgeCancelledShot() = manager.acknowledgeCancelledShot()
+
   /** Guarda la dosis si el texto vale (D27); devuelve si valía. */
   fun setDose(text: String): Boolean {
     val dose = parseFreeDose(text) ?: return false
@@ -183,7 +244,8 @@ class PrepareViewModel(
 
   /** La dosis para la receta elegida: la escala si el texto vale (mismo rango que la dosis libre); devuelve si valía. */
   fun setRecipeDose(text: String): Boolean {
-    val dose = parseFreeDose(text) ?: return false
+    // Una receta de espresso tiene el rango de dosis de un espresso (5 a 30 g).
+    val dose = (if (ui.value.espressoTarget != null) parseEspressoDose(text) else parseFreeDose(text)) ?: return false
     manager.setRecipeDose(dose)
     forgetOtherCapturedDose(dose)
     return true

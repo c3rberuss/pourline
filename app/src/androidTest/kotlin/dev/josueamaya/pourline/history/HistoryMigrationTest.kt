@@ -170,7 +170,7 @@ class HistoryMigrationTest {
     val fresh = HistoryDatabase.create(context, NAME, texts)
     try {
       assertEquals(0, fresh.recipeDao().observeAll().first().size)
-      assertEquals(9, fresh.openHelper.readableDatabase.version)
+      assertEquals(HistoryDatabase.VERSION, fresh.openHelper.readableDatabase.version)
       assertEquals(0, fresh.openHelper.readableDatabase.query("SELECT COUNT(*) FROM grinders").use { it.moveToFirst(); it.getInt(0) })
       assertEquals(0, fresh.openHelper.readableDatabase.query("SELECT COUNT(*) FROM recipe_stages").use { it.moveToFirst(); it.getInt(0) })
       assertFalse(fresh.brewDao().list(null, null).first().isNotEmpty())
@@ -674,7 +674,7 @@ class HistoryMigrationTest {
       assertEquals("Prep 1", brew.entity.name)
       assertFalse(brew.entity.scaleless)
       assertEquals(77, brew.entity.fitScore)
-      assertEquals(2, repository.comparableCount().first())
+      assertEquals(2, repository.comparableCount(espresso = false).first())
     } finally {
       room.close()
     }
@@ -928,14 +928,14 @@ class HistoryMigrationTest {
     db.close()
   }
 
-  // --- 8 → 9 (SPEC-014) ---
+  // --- 9 → 10 (SPEC-014) ---
 
   @Test
-  fun migrates8To9AddsTheBeverageAsNull() {
-    helper.createDatabase(NAME, 8).use { seedV6(it) }
-    val before = helper.runMigrationsAndValidate(NAME, 8, false).use { db -> dumpOf(db, v5Dump) }
+  fun migrates9To10AddsTheBeverageAsNull() {
+    helper.createDatabase(NAME, 9).use { seedV6(it) }
+    val before = helper.runMigrationsAndValidate(NAME, 9, false).use { db -> dumpOf(db, v5Dump) }
 
-    val db = helper.runMigrationsAndValidate(NAME, 9, true, MIGRATION_8_9)
+    val db = helper.runMigrationsAndValidate(NAME, 10, true, MIGRATION_9_10)
 
     assertTrue("beverageG" in columns(db, "brews"))
     assertEquals(before, dumpOf(db, v5Dump))
@@ -947,13 +947,13 @@ class HistoryMigrationTest {
   }
 
   @Test
-  fun migrates1To9ThenRoomReadsEverything() = runBlocking {
+  fun migrates1To10ThenRoomReadsEverything() = runBlocking {
     helper.createDatabase(NAME, 1).use { db -> insertV1Brew(db, 1, "Etiopía", "Etiopía Guji", 1_700_000_000_000) }
     val room = Room.databaseBuilder(instrumentation.targetContext, HistoryDatabase::class.java, NAME)
       .addMigrations(*historyMigrations(texts))
       .build()
     try {
-      assertEquals(9, room.openHelper.readableDatabase.version)
+      assertEquals(HistoryDatabase.VERSION, room.openHelper.readableDatabase.version)
       val brews = BrewRepository(room).list(BrewFilter()).first()
       assertEquals(listOf(1L), brews.map { it.id })
       assertNull(room.brewDao().brew(1)!!.referenceKey)

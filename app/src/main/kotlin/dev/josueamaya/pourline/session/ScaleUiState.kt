@@ -3,6 +3,8 @@ package dev.josueamaya.pourline.session
 import dev.josueamaya.pourline.brew.BrewFit
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.BrewState
+import dev.josueamaya.pourline.brew.EspressoPhase
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.GuideState
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.coffee.PickedCoffee
@@ -16,6 +18,12 @@ import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.scale.cleanDeviceText
 import dev.josueamaya.pourline.settings.ReferenceKey
+
+/**
+ * Un shot de espresso cancelado sin guardar (SPEC-015, D25), identificado por el instante de la cancelación [atMs]. La
+ * sesión vuelve a Preparar con cualquiera; solo [noDrops] (sin gotas en 60 s) muestra el aviso.
+ */
+data class CancelledShot(val atMs: Long, val noDrops: Boolean)
 
 /** Estado del guardado de la última sesión terminada. */
 sealed interface SavedBrew {
@@ -62,6 +70,19 @@ data class ActiveTarget(
   val sourceGrind: GrindSetting? = null,
   /** El molino que Preparar preselecciona al moler (SPEC-012); solo las recetas del catálogo lo traen. */
   val preferredGrinderId: Long? = null,
+  /** El objetivo de espresso ya escalado a la dosis (SPEC-015); `null` en un filtrado. */
+  val espresso: EspressoTarget? = null,
+)
+
+/**
+ * Lo que la sesión de espresso con báscula muestra del shot (SPEC-015): la fase, la dosis y el objetivo congelados al abrir
+ * la sesión y el tiempo hasta las primeras gotas (`null` hasta que se detectan).
+ */
+data class EspressoUi(
+  val phase: EspressoPhase,
+  val doseG: Double?,
+  val target: EspressoTarget?,
+  val firstDropMs: Long?,
 )
 
 /** La última sesión guardada: el momento de inicio y el café con el que se hizo (lo necesita la imagen del resumen). */
@@ -116,6 +137,13 @@ data class ScaleUiState(
   val plannedDoseG: Double? = null,
   /** Los segundos que le quedan a la cuenta regresiva previa a la preparación; `null` sin cuenta en marcha. */
   val countdownS: Int? = null,
+  /** La sesión de espresso (SPEC-015); `null` sin sesión de espresso abierta. */
+  val espresso: EspressoUi? = null,
+  /**
+   * Un shot de espresso cancelado sin guardar (sin gotas en 60 s, o Terminar antes de ellas): la sesión vuelve a
+   * Preparar, que lo da por visto y, solo si fue por falta de gotas, avisa una vez. `null` si no hay ninguno pendiente.
+   */
+  val cancelledShot: CancelledShot? = null,
 ) {
   /** La unidad de la sesión: la de la báscula, o gramos sin báscula. */
   val sessionUnit: WeightUnit get() = if (scaleless) WeightUnit.GRAMS else unit

@@ -35,6 +35,7 @@ import dev.josueamaya.pourline.settings.TargetSettings
 import dev.josueamaya.pourline.settings.ThemeMode
 import dev.josueamaya.pourline.settings.ThemeSettings
 import dev.josueamaya.pourline.ui.components.AntCard
+import dev.josueamaya.pourline.ui.components.AntStepper
 import dev.josueamaya.pourline.ui.components.AntIconButton
 import dev.josueamaya.pourline.ui.components.AntIcons
 import dev.josueamaya.pourline.ui.components.AntListItem
@@ -49,6 +50,7 @@ import dev.josueamaya.pourline.ui.theme.AntTheme
 import dev.josueamaya.pourline.ui.tour.TourHost
 import dev.josueamaya.pourline.ui.tour.Tours
 import dev.josueamaya.pourline.ui.tour.tourAnchor
+import java.util.Locale
 
 /**
  * Recibe los ajustes por parámetro (sin `CompositionLocal`) para poder probarla aislada.
@@ -80,6 +82,7 @@ fun SettingsScreen(
   val theme by themeSettings.mode.collectAsStateWithLifecycle()
   val vibration by targetSettings.stageVibration.collectAsStateWithLifecycle()
   val sound by targetSettings.stageSound.collectAsStateWithLifecycle()
+  val espressoAlert by settings.espressoAlertOffsetG.collectAsStateWithLifecycle()
   val snackbar = remember { SnackbarHostState() }
 
   Scaffold(
@@ -195,12 +198,40 @@ fun SettingsScreen(
           tag = "settings_stage_sound",
         )
       }
+      EspressoAlertCard(espressoAlert, onChange = settings::setEspressoAlertOffsetG)
       ReplayTourRow(onReplayTour)
       backup?.let { BackupCard(it, snackbar) }
     }
   }
 
   TourHost(Tours.settings)
+}
+
+/** "Avisar N g antes del objetivo" de un espresso (SPEC-015): de 0 a 5 g en pasos de 0,5. Visible en Básico y en Experto. */
+@Composable
+private fun EspressoAlertCard(offsetG: Double, onChange: (Double) -> Unit) {
+  val steps = BrewSettings.ESPRESSO_ALERT_ALLOWED
+  val index = steps.indexOfFirst { kotlin.math.abs(it - offsetG) < 1e-6 }.coerceAtLeast(0)
+  val grams = if (offsetG % 1.0 == 0.0) offsetG.toInt().toString() else String.format(Locale.getDefault(), "%.1f", offsetG)
+  AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.settings_espresso_alert_title)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm)) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xxs)) {
+        AntText(stringResource(R.string.settings_espresso_alert_value, grams), strong = true)
+        AntText(stringResource(R.string.settings_espresso_alert_hint), type = AntTextType.Secondary)
+      }
+      AntStepper(
+        value = grams,
+        label = "g",
+        onIncrement = { steps.getOrNull(index + 1)?.let(onChange) },
+        onDecrement = { steps.getOrNull(index - 1)?.let(onChange) },
+        incrementDescription = stringResource(R.string.settings_espresso_alert_increase),
+        decrementDescription = stringResource(R.string.settings_espresso_alert_decrease),
+        incrementEnabled = index < steps.lastIndex,
+        decrementEnabled = index > 0,
+        testTag = "settings_espresso_alert",
+      )
+    }
+  }
 }
 
 private val ThemeMode.labelRes: Int

@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.coffee.brewDaysSinceRoast
 import dev.josueamaya.pourline.history.BrewMethod
+import dev.josueamaya.pourline.settings.ExpertFeature
+import dev.josueamaya.pourline.settings.LocalExperienceMode
 import dev.josueamaya.pourline.ui.coffees.CoffeePicker
 import dev.josueamaya.pourline.ui.coffees.CoffeePickerViewModel
 import dev.josueamaya.pourline.ui.components.AntRate
@@ -71,6 +73,7 @@ fun BrewEditScreen(
   val currentGrinder by viewModel.currentGrinder.collectAsStateWithLifecycle()
   var confirmDiscard by rememberSaveable { mutableStateOf(false) }
   var coffeePickerOpen by rememberSaveable { mutableStateOf(false) }
+  val mode = LocalExperienceMode.current
 
   // `Saved` y `Gone` (la fila se borró mientras se editaba) vuelven atrás.
   LaunchedEffect(status) { if (status == BrewEditStatus.Saved || status == BrewEditStatus.Gone) onBack() }
@@ -174,6 +177,20 @@ fun BrewEditScreen(
         )
         if (invalid) {
           AntText(stringResource(R.string.brew_edit_temp_error), Modifier.testTag("brew_edit_temp_error"), type = AntTextType.Danger)
+        }
+      }
+      if (form.isEspresso && mode.shows(ExpertFeature.ESPRESSO_PREINFUSION)) {
+        Field(stringResource(R.string.brew_edit_preinfusion)) {
+          AntInput(
+            value = form.preinfusion,
+            onValueChange = { v -> viewModel.update { it.copy(preinfusion = v) } },
+            modifier = Modifier.fillMaxWidth().testTag("brew_edit_preinfusion"),
+            status = if (form.preinfusionInvalid) AntInputStatus.Error else AntInputStatus.Default,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          )
+          if (form.preinfusionInvalid) {
+            AntText(stringResource(R.string.brew_edit_preinfusion_error), Modifier.testTag("brew_edit_preinfusion_error"), type = AntTextType.Danger)
+          }
         }
       }
       if (form.scaleless) {

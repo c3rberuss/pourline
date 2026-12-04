@@ -23,6 +23,10 @@ data class RecipeListItem(
   val methodOther: String?,
   val doseG: Double,
   val totalWaterG: Double,
+  /** Espresso (SPEC-015): el rendimiento y el rango de tiempo; `null` en las demás recetas. */
+  val yieldG: Double? = null,
+  val shotTimeMinS: Int? = null,
+  val shotTimeMaxS: Int? = null,
   /** Todos los pasos de la receta, de cualquier tipo (verter, remover, esperar y acción), no solo los vertidos. */
   val stageCount: Int,
   /** El fin del último paso, como [Recipe.totalDurationMs]. */
@@ -63,7 +67,12 @@ class RecipeRepository(
             method = recipe.method,
             methodOther = recipe.methodOther,
             doseG = recipe.doseG,
-            totalWaterG = with.stages.filter { it.type == StageType.POUR }.maxByOrNull { it.position }?.targetWaterG ?: 0.0,
+            totalWaterG = recipe.yieldG
+              ?: with.stages.filter { it.type == StageType.POUR }.maxByOrNull { it.position }?.targetWaterG
+              ?: 0.0,
+            yieldG = recipe.yieldG,
+            shotTimeMinS = recipe.shotTimeMinS,
+            shotTimeMaxS = recipe.shotTimeMaxS,
             stageCount = with.stages.size,
             totalDurationMs = with.stages.maxOfOrNull { it.startMs + it.durationMs } ?: 0L,
           )
@@ -146,6 +155,9 @@ class RecipeRepository(
       author = entity.author,
       sourceUrl = entity.sourceUrl,
       catalogKey = entity.catalogKey,
+      yieldG = entity.yieldG,
+      shotTimeMinS = entity.shotTimeMinS,
+      shotTimeMaxS = entity.shotTimeMaxS,
     )
   }
 
@@ -166,6 +178,9 @@ class RecipeRepository(
     author = recipe.author.cleaned(),
     sourceUrl = recipe.sourceUrl.cleaned(),
     catalogKey = recipe.catalogKey.cleaned(),
+    yieldG = recipe.yieldG,
+    shotTimeMinS = recipe.shotTimeMinS,
+    shotTimeMaxS = recipe.shotTimeMaxS,
   )
 
   private fun toStageEntities(recipe: Recipe) = recipe.stages.withDerivedWater().mapIndexed { i, stage ->

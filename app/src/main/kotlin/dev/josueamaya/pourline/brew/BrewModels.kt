@@ -17,8 +17,21 @@ enum class StabilityLevel { STABLE, IRREGULAR, TURBULENT }
 
 data class Pour(val index: Int, val startMs: Long, val endMs: Long, val waterG: Double)
 
-/** [DRIPPER_LIFTED]: se levantó el gotero de la jarra y la bebida quedó pesada (SPEC-014). */
-enum class FinishReason { INACTIVITY, TIMER_PAUSED, TIMER_RESET, MANUAL, DISCONNECTED, MAX_DURATION, DRIPPER_LIFTED }
+/**
+ * Por qué terminó una sesión. `FLOW_STOPPED` y `CUP_REMOVED` son del espresso (SPEC-015): el café dejó de caer y se retiró
+ * la taza, respectivamente. `DRIPPER_LIFTED`: se levantó el gotero de la jarra y la bebida quedó pesada (SPEC-014).
+ */
+enum class FinishReason {
+  INACTIVITY,
+  TIMER_PAUSED,
+  TIMER_RESET,
+  MANUAL,
+  DISCONNECTED,
+  MAX_DURATION,
+  FLOW_STOPPED,
+  CUP_REMOVED,
+  DRIPPER_LIFTED,
+}
 
 data class BrewSummary(
   val totalTimeMs: Long,
@@ -35,7 +48,7 @@ data class BrewSummary(
   /** `totalWaterG / dosis` en gramos; `null` sin dosis. */
   val finalRatio: Double?,
   val reason: FinishReason,
-  /** `true` si `reason == DISCONNECTED`. */
+  /** `true` si `reason` es `DISCONNECTED` o `CUP_REMOVED` (SPEC-015). */
   val interrupted: Boolean,
   /** El peso de la bebida en la jarra, en gramos; `null` si no se detectó el levantamiento del gotero (SPEC-014). */
   val beverageG: Double? = null,
@@ -94,6 +107,24 @@ sealed interface BrewEffect {
 
   /** Se emite una sola vez por sesión, al pasar a Finished. */
   data class Finished(val brew: FinishedBrew) : BrewEffect
+
+  /** Espresso (SPEC-015): el shot se cancela sin guardarse (no cayeron gotas). No va seguido de [Finished]. */
+  data class Cancelled(val reason: CancelReason) : BrewEffect
+
+  /** Espresso (SPEC-015): el peso llegó a `objetivo − N`. Suena una sola vez por shot. */
+  data object YieldAlert : BrewEffect
+}
+
+/** Por qué se canceló un shot de espresso sin primeras gotas. Solo [NO_DROPS] avisa en Preparar. */
+enum class CancelReason {
+  /** Pasaron `noDropTimeoutMs` desde Iniciar sin gotas. */
+  NO_DROPS,
+
+  /** Terminar, salir de la sesión o cerrar la conexión antes de las gotas. */
+  MANUAL,
+
+  /** La báscula se desconectó antes de las gotas. */
+  DISCONNECTED,
 }
 
 /** Lo que el ViewModel necesita para guardar una sesión terminada. */
@@ -104,4 +135,6 @@ data class FinishedBrew(
   val samples: List<BrewSample>,
   val summary: BrewSummary,
   val doseG: Double?,
+  /** Espresso (SPEC-015): ms desde t0 hasta las primeras gotas; `null` en un filtrado. */
+  val firstDropMs: Long? = null,
 )

@@ -371,7 +371,7 @@ class ScaleSessionManagerTargetTest {
     assertEquals(ReferenceType.RECIPE, used.type)
     assertEquals(1L, used.id)
     assertEquals(recipe.name, used.name)
-    assertEquals(brewFit(call.brew.samples, call.brew.summary.totalTimeMs, used.curve, TargetConfig()), used.fit)
+    assertEquals(brewFit(call.brew.samples, call.brew.summary.totalTimeMs, used.curve!!, TargetConfig()), used.fit)
     assertEquals(BrewMethod.V60, call.context.details!!.method)
     // La molienda de la preparación es la de "Moler con" (F7), no la de la referencia.
     assertNull(call.context.details!!.grind)

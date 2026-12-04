@@ -1,5 +1,6 @@
 package dev.josueamaya.pourline.history
 
+import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.recipe.StageType
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,5 +34,14 @@ class HistoryConvertersTest {
   @Test
   fun anUnknownNameIsReadAsOther() {
     assertEquals(BrewMethod.OTHER, converters.stringToBrewMethod("TURKISH"))
+  }
+
+  @Test
+  fun `the new finish reasons round trip by name`() {
+    for (reason in listOf(FinishReason.FLOW_STOPPED, FinishReason.CUP_REMOVED)) {
+      assertEquals(reason, converters.stringToFinishReason(converters.finishReasonToString(reason)))
+    }
+    assertEquals("FLOW_STOPPED", converters.finishReasonToString(FinishReason.FLOW_STOPPED))
+    assertEquals("CUP_REMOVED", converters.finishReasonToString(FinishReason.CUP_REMOVED))
   }
 }

@@ -133,6 +133,14 @@ class SimulatedScaleConnection : ScaleConnection {
     lock.withLock { if (pour == null) pour = SimulatedTargetPour(target, mode) }
   }
 
+  /**
+   * Solo existe en la simulación: detiene el vertido en curso. El peso se queda y el flujo decae, como al acabar un
+   * guion. Sin vertido no hace nada.
+   */
+  suspend fun stopPour() {
+    lock.withLock { pour = null }
+  }
+
   private suspend fun tick() {
     if (timer == TimerStatus.RUNNING) tenths++
     val next = pour?.next()

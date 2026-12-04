@@ -36,7 +36,8 @@ fun historyMigrations(texts: RecipeTexts): Array<Migration> = arrayOf(
   MIGRATION_5_6,
   MIGRATION_6_7,
   migration7To8(texts),
-  MIGRATION_8_9,
+  MIGRATION_ESPRESSO,
+  MIGRATION_9_10,
 )
 
 /**
@@ -52,7 +53,8 @@ fun historyMigrations(texts: RecipeTexts): Array<Migration> = arrayOf(
  * Versión 7 (SPEC-006, enmienda 1): la tabla `grind_calibrations`, con los pares de calibración entre molinos.
  * Versión 8 (SPEC-012): `author`, `sourceUrl` y `catalogKey` en `recipes` y `referenceKey` en `brews`; las recetas de fábrica
  * pasan a ser recetas propias y una instalación nueva ya no las siembra.
- * Versión 9 (SPEC-014): `beverageG` en `brews`, el peso de la bebida al levantar el gotero.
+ * Versión 9 (SPEC-015): las columnas del espresso (cinco en `brews` y tres en `recipes`), en [MIGRATION_ESPRESSO].
+ * Versión 10 (SPEC-014): `beverageG` en `brews`, el peso de la bebida al levantar el gotero.
  *
  * Las versiones 8 en adelante deben actualizar también los DTO de `backup` (SPEC-011 §3.8).
  */
@@ -93,7 +95,7 @@ abstract class HistoryDatabase : RoomDatabase() {
      * La versión del esquema. Una migración nueva (9 en adelante) obliga a revisar los DTO de `backup` y, si el cambio
      * afecta al formato, a subir su `formatVersion` (SPEC-011 §3.8).
      */
-    const val VERSION = 9
+    const val VERSION = 10
 
     const val FILE_NAME = "history.db"
 

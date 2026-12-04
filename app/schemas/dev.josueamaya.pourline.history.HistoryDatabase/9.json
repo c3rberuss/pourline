@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "a1874543c3988e526d79e63cbebebfe0",
+    "identityHash": "3c0a051d5b9ae68b38d938c8b8ca0f0f",
     "entities": [
       {
         "tableName": "brews",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAtEpochMs` INTEGER NOT NULL, `name` TEXT, `coffee` TEXT, `method` TEXT, `methodOther` TEXT, `waterTempC` REAL, `notes` TEXT, `totalTimeMs` INTEGER NOT NULL, `totalWaterG` REAL NOT NULL, `avgFlowGps` REAL NOT NULL, `maxFlowGps` REAL NOT NULL, `stabilityScore` INTEGER, `stabilityLevel` TEXT, `shareStable` REAL NOT NULL, `shareIrregular` REAL NOT NULL, `shareTurbulent` REAL NOT NULL, `doseG` REAL, `finalRatio` REAL, `finishReason` TEXT NOT NULL, `interrupted` INTEGER NOT NULL, `unit` TEXT NOT NULL, `scaleModel` TEXT, `simulated` INTEGER NOT NULL, `metricVersion` INTEGER NOT NULL, `preview` BLOB NOT NULL, `referenceType` TEXT, `referenceId` INTEGER, `referenceName` TEXT, `referenceKey` TEXT, `targetWaterG` REAL, `targetEndMs` INTEGER, `fitScore` INTEGER, `coffeeId` INTEGER, `rating` INTEGER, `grinderId` INTEGER, `grindValue` REAL, `grindLabel` TEXT, `scaleless` INTEGER NOT NULL DEFAULT 0, `beverageG` REAL, FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`grinderId`) REFERENCES `grinders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAtEpochMs` INTEGER NOT NULL, `name` TEXT, `coffee` TEXT, `method` TEXT, `methodOther` TEXT, `waterTempC` REAL, `notes` TEXT, `totalTimeMs` INTEGER NOT NULL, `totalWaterG` REAL NOT NULL, `avgFlowGps` REAL NOT NULL, `maxFlowGps` REAL NOT NULL, `stabilityScore` INTEGER, `stabilityLevel` TEXT, `shareStable` REAL NOT NULL, `shareIrregular` REAL NOT NULL, `shareTurbulent` REAL NOT NULL, `doseG` REAL, `finalRatio` REAL, `finishReason` TEXT NOT NULL, `interrupted` INTEGER NOT NULL, `unit` TEXT NOT NULL, `scaleModel` TEXT, `simulated` INTEGER NOT NULL, `metricVersion` INTEGER NOT NULL, `preview` BLOB NOT NULL, `referenceType` TEXT, `referenceId` INTEGER, `referenceName` TEXT, `referenceKey` TEXT, `targetWaterG` REAL, `targetEndMs` INTEGER, `fitScore` INTEGER, `coffeeId` INTEGER, `rating` INTEGER, `grinderId` INTEGER, `grindValue` REAL, `grindLabel` TEXT, `scaleless` INTEGER NOT NULL DEFAULT 0, `firstDropMs` INTEGER, `preinfusionS` INTEGER, `targetYieldG` REAL, `targetTimeMinS` INTEGER, `targetTimeMaxS` INTEGER, FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`grinderId`) REFERENCES `grinders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -221,9 +221,29 @@
             "defaultValue": "0"
           },
           {
-            "fieldPath": "beverageG",
-            "columnName": "beverageG",
+            "fieldPath": "firstDropMs",
+            "columnName": "firstDropMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "preinfusionS",
+            "columnName": "preinfusionS",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "targetYieldG",
+            "columnName": "targetYieldG",
             "affinity": "REAL"
+          },
+          {
+            "fieldPath": "targetTimeMinS",
+            "columnName": "targetTimeMinS",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "targetTimeMaxS",
+            "columnName": "targetTimeMaxS",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -362,7 +382,7 @@
       },
       {
         "tableName": "recipes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `method` TEXT, `methodOther` TEXT, `waterTempC` REAL, `notes` TEXT, `doseG` REAL NOT NULL, `builtInKey` TEXT, `localizedNames` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, `grinderId` INTEGER, `grindValue` REAL, `grindLabel` TEXT, `author` TEXT, `sourceUrl` TEXT, `catalogKey` TEXT, FOREIGN KEY(`grinderId`) REFERENCES `grinders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `method` TEXT, `methodOther` TEXT, `waterTempC` REAL, `notes` TEXT, `doseG` REAL NOT NULL, `builtInKey` TEXT, `localizedNames` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, `grinderId` INTEGER, `grindValue` REAL, `grindLabel` TEXT, `author` TEXT, `sourceUrl` TEXT, `catalogKey` TEXT, `yieldG` REAL, `shotTimeMinS` INTEGER, `shotTimeMaxS` INTEGER, FOREIGN KEY(`grinderId`) REFERENCES `grinders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -448,6 +468,21 @@
             "fieldPath": "catalogKey",
             "columnName": "catalogKey",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "yieldG",
+            "columnName": "yieldG",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "shotTimeMinS",
+            "columnName": "shotTimeMinS",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "shotTimeMaxS",
+            "columnName": "shotTimeMaxS",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1073,7 +1108,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a1874543c3988e526d79e63cbebebfe0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3c0a051d5b9ae68b38d938c8b8ca0f0f')"
     ]
   }
 }

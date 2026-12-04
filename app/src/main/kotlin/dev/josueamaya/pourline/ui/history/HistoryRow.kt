@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.history.BrewListItem
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.ui.components.AntCard
 import dev.josueamaya.pourline.ui.components.AntCardSize
 import dev.josueamaya.pourline.ui.components.AntRate
@@ -98,12 +99,14 @@ fun HistoryRow(
             if (item.scaleless) {
               AntTag(stringResource(R.string.history_row_scaleless), Modifier.tourAnchor("history_row_scaleless", enabled = scalelessAnchor).testTag("history_row_scaleless"), color = AntTagColor.Primary)
             } else if (showMetrics) {
-              val score = item.stabilityScore
-              val level = item.stabilityLevel
-              if (score != null && level != null) {
-                AntTag(levelText(level, score), color = level.tagColor())
-              } else {
-                AntTag(stringResource(R.string.history_row_no_score))
+              if (showsStability(item)) {
+                val score = item.stabilityScore
+                val level = item.stabilityLevel
+                if (score != null && level != null) {
+                  AntTag(levelText(level, score), color = level.tagColor())
+                } else {
+                  AntTag(stringResource(R.string.history_row_no_score))
+                }
               }
               item.fitScore?.let { AntTag(stringResource(R.string.history_row_fit, it), Modifier.testTag("history_row_fit")) }
             }
@@ -114,6 +117,9 @@ fun HistoryRow(
     }
   }
 }
+
+/** Un espresso nunca tiene estabilidad (SPEC-015 §3.3): su fila no muestra la etiqueta ni «Sin puntuación». */
+internal fun showsStability(item: BrewListItem): Boolean = item.method != BrewMethod.ESPRESSO
 
 /** Minicurva decorativa: el agua acumulada como una línea sin ejes. Sin semántica, la fila ya lo dice en texto. */
 @Composable

@@ -22,6 +22,7 @@ enum class PrepStep { TARE, DRIPPER, DOSE, TARE_FOR_POUR, POUR }
  * @param dripperG el peso del gotero con el filtro, en gramos; `null` sin captura o saltado.
  * @param dripperSkipped el usuario saltó el paso del gotero: sin detección del levantamiento.
  * @param tareOffsetG lo tarado tras la tara de la jarra: 0 sin segunda tara; `null` si hubo una sin lectura válida previa.
+ * @param espresso la sesión es de espresso (SPEC-015): un único paso previo, "Pon la taza y tara", sin dosis.
  */
 data class PrepState(
   val step: PrepStep = PrepStep.TARE,
@@ -35,6 +36,7 @@ data class PrepState(
   val dripperG: Double? = null,
   val dripperSkipped: Boolean = false,
   val tareOffsetG: Double? = 0.0,
+  val espresso: Boolean = false,
 ) {
   /** Los cuatro pasos del flujo, en orden. */
   val steps: List<PrepStep>
@@ -141,6 +143,16 @@ class PrepFlow(
   fun start(knownDoseG: Double?, fromBeans: Boolean = false): List<PrepEffect> {
     reset()
     state = PrepState(doseG = knownDoseG, beansDose = fromBeans && knownDoseG != null, dripperFlow = dripperFlow)
+    return emptyList()
+  }
+
+  /**
+   * Empieza una sesión de espresso (SPEC-015, D23): un solo paso previo, la tara de la taza, que al confirmarse arma la
+   * sesión sin pasar por la dosis ni por la segunda tara.
+   */
+  fun startEspresso(): List<PrepEffect> {
+    reset()
+    state = PrepState(espresso = true)
     return emptyList()
   }
 
@@ -277,7 +289,7 @@ class PrepFlow(
       enter(PrepStep.DRIPPER, state.copy(waitingTare = false))
       return emptyList()
     }
-    val next = if (state.step == PrepStep.TARE) {
+    val next = if (state.step == PrepStep.TARE && !state.espresso) {
       if (state.doseG != null || state.doseSkipped) PrepStep.TARE_FOR_POUR else PrepStep.DOSE
     } else {
       PrepStep.POUR

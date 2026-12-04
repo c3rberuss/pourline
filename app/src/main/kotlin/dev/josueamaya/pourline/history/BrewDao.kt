@@ -15,7 +15,7 @@ abstract class BrewDao {
 
   @Query(
     "SELECT id, startedAtEpochMs, name, coffee, totalTimeMs, totalWaterG, finalRatio, stabilityScore, " +
-      "stabilityLevel, unit, simulated, preview, fitScore, rating, scaleless FROM brews WHERE $FILTER " +
+      "stabilityLevel, unit, simulated, preview, fitScore, rating, scaleless, method FROM brews WHERE $FILTER " +
       "ORDER BY startedAtEpochMs DESC, id DESC",
   )
   abstract fun list(coffeeId: Long?, method: BrewMethod?): Flow<List<BrewListRow>>
@@ -53,8 +53,9 @@ abstract class BrewDao {
   @Query("SELECT COUNT(*) FROM brews")
   abstract fun count(): Flow<Int>
 
-  @Query("SELECT COUNT(*) FROM brews WHERE scaleless = 0")
-  abstract fun comparableCount(): Flow<Int>
+  /** Las comparables con báscula del mismo tipo: espresso (`true`) o no (`false`; sin método cuenta como filtrado). */
+  @Query("SELECT COUNT(*) FROM brews WHERE scaleless = 0 AND (COALESCE(method, '') = 'ESPRESSO') = :espresso")
+  abstract fun comparableCount(espresso: Boolean): Flow<Int>
 
   @Insert
   protected abstract suspend fun insertBrewRow(brew: BrewEntity): Long
@@ -90,7 +91,7 @@ abstract class BrewDao {
   @Query(
     "UPDATE brews SET name = :name, method = :method, methodOther = :methodOther, " +
       "grinderId = :grinderId, grindValue = :grindValue, grindLabel = :grindLabel, waterTempC = :waterTempC, " +
-      "notes = :notes, rating = :rating WHERE id = :id",
+      "notes = :notes, rating = :rating, preinfusionS = :preinfusionS WHERE id = :id",
   )
   protected abstract suspend fun updateDetailsRow(
     id: Long,
@@ -103,6 +104,7 @@ abstract class BrewDao {
     waterTempC: Double?,
     notes: String?,
     rating: Int?,
+    preinfusionS: Int?,
   )
 
   @Query("UPDATE brews SET beverageG = :beverageG WHERE id = :id")
@@ -111,6 +113,10 @@ abstract class BrewDao {
   /** Reescribe la dosis, el agua y el ratio de una preparación sin báscula; en una con báscula no toca nada (SPEC-007 §3.5). */
   @Query("UPDATE brews SET doseG = :doseG, totalWaterG = :totalWaterG, finalRatio = :finalRatio WHERE id = :id AND scaleless = 1")
   protected abstract suspend fun updateScalelessAmounts(id: Long, doseG: Double?, totalWaterG: Double, finalRatio: Double?): Int
+
+  /** La preinfusión de un espresso; en una preparación de otro método no toca nada (SPEC-015). */
+  @Query("UPDATE brews SET preinfusionS = :preinfusionS WHERE id = :id AND method = 'ESPRESSO'")
+  abstract suspend fun updatePreinfusion(id: Long, preinfusionS: Int)
 
   /**
    * Inserta la preparación, su curva y, si la hay, la copia de la curva objetivo en una transacción y devuelve
@@ -167,6 +173,7 @@ abstract class BrewDao {
       normalized.waterTempC,
       normalized.notes,
       normalized.rating,
+      normalized.preinfusionS,
     )
     if (amounts != null) updateScalelessAmounts(id, amounts.doseG, amounts.waterG, amounts.ratio)
   }

@@ -4,6 +4,9 @@ import dev.josueamaya.pourline.brew.TargetCurve
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import dev.josueamaya.pourline.history.BrewMethod
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class RecipeTest {
   @Test
@@ -63,5 +66,30 @@ class RecipeTest {
   @Test
   fun `the total duration of the aeropress is two minutes`() {
     assertEquals(120_000L, aeroPressWithActions().totalDurationMs)
+  }
+
+  @Test
+  fun `an espresso recipe uses its yield for total water and ratio`() {
+    val recipe = Recipe(name = "Espresso", method = BrewMethod.ESPRESSO, doseG = 18.0, stages = emptyList(), yieldG = 36.0)
+
+    assertTrue(recipe.isEspresso)
+    assertEquals(36.0, recipe.totalWaterG, 0.0)
+    assertEquals(2.0, recipe.ratio, 1e-9)
+    assertEquals(0L, recipe.totalDurationMs)
+  }
+
+  @Test
+  fun `a legacy espresso recipe with stages uses its last pour`() {
+    val recipe = recipeOf(stage(0, 40.0, 10), stage(20, 36.0 + 4.0 + 20.0, 10), dose = 18.0, method = BrewMethod.ESPRESSO)
+
+    assertTrue(recipe.isEspresso)
+    assertEquals(60.0, recipe.totalWaterG, 0.0)
+    assertEquals(60.0 / 18.0, recipe.ratio, 1e-9)
+  }
+
+  @Test
+  fun `a filter recipe is not espresso and keeps its total water`() {
+    assertFalse(v60Classic().isEspresso)
+    assertEquals(250.0, v60Classic().totalWaterG, 0.0)
   }
 }
