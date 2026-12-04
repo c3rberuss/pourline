@@ -557,7 +557,7 @@ class ScaleSessionManager(
         BrewEffect.StartTimer -> ScaleCommands.startTimer()
         BrewEffect.PauseTimer -> ScaleCommands.pauseTimer()
         BrewEffect.ResetTimer -> ScaleCommands.resetTimer()
-        is BrewEffect.Finished -> null
+        is BrewEffect.Finished, BrewEffect.Cancelled, BrewEffect.YieldAlert -> null
       }
     }
     val finished = effects.filterIsInstance<BrewEffect.Finished>()

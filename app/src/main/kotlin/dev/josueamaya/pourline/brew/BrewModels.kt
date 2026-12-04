@@ -86,6 +86,12 @@ sealed interface BrewEffect {
 
   /** Se emite una sola vez por sesión, al pasar a Finished. */
   data class Finished(val brew: FinishedBrew) : BrewEffect
+
+  /** Espresso (SPEC-015): el shot se cancela sin guardarse (no cayeron gotas). No va seguido de [Finished]. */
+  data object Cancelled : BrewEffect
+
+  /** Espresso (SPEC-015): el peso llegó a `objetivo − N`. Suena una sola vez por shot. */
+  data object YieldAlert : BrewEffect
 }
 
 /** Lo que el ViewModel necesita para guardar una sesión terminada. */
