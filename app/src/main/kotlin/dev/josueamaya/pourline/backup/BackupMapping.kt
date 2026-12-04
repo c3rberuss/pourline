@@ -145,6 +145,7 @@ private fun BrewEntity.toDto() = BrewDto(
   grindValue = grindValue,
   grindLabel = grindLabel,
   scaleless = scaleless,
+  beverageG = beverageG,
 )
 
 private fun BrewDto.toEntity() = BrewEntity(
@@ -187,6 +188,7 @@ private fun BrewDto.toEntity() = BrewEntity(
   grindValue = grindValue,
   grindLabel = grindLabel,
   scaleless = scaleless,
+  beverageG = beverageG,
 )
 
 private fun RecipeEntity.toDto() = RecipeDto(

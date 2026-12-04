@@ -87,6 +87,7 @@ internal data class BrewDto(
   val grindValue: Double?,
   val grindLabel: String?,
   val scaleless: Boolean,
+  val beverageG: Double? = null,
 )
 
 @Serializable

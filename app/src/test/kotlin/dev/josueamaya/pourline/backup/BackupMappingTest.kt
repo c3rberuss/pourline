@@ -77,6 +77,16 @@ class BackupMappingTest {
   }
 
   @Test
+  fun `the beverage and the V60 NEO method round trip`() {
+    val original = fullRows()
+    val back = decode(encode(original)).toRows()
+    assertEquals(listOf<Double?>(null, 238.4, null), back.brews.map { it.beverageG })
+    assertEquals(BrewMethod.V60_NEO, back.brews[1].method)
+    assertEquals(BrewMethod.V60_NEO, back.grinderMethodRanges.single { it.method == BrewMethod.V60_NEO }.method)
+    assertEquals(original.grinderMethodRanges, back.grinderMethodRanges)
+  }
+
+  @Test
   fun `byte arrays are written as base64 and read back byte for byte`() {
     val original = fullRows().copy(
       brewCurves = listOf(BrewCurveEntity(1, ByteArray(0)), BrewCurveEntity(2, ByteArray(300) { (it * 7).toByte() })),

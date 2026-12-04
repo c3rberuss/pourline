@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.backup
 
 import dev.josueamaya.pourline.coffee.photo.thumbNameOf
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.settings.SettingsSnapshot
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -192,7 +193,7 @@ class BackupArchiveTest {
 
   @Test
   fun `a format 1 backup without the new fields is read with nulls`() {
-    val newKeys = setOf("author", "sourceUrl", "catalogKey", "referenceKey")
+    val newKeys = setOf("author", "sourceUrl", "catalogKey", "referenceKey", "beverageG")
     fun dropNewKeys(element: JsonElement): JsonElement = when (element) {
       is JsonObject -> JsonObject(element.filterKeys { it !in newKeys }.mapValues { dropNewKeys(it.value) })
       is JsonArray -> JsonArray(element.map(::dropNewKeys))
@@ -208,7 +209,26 @@ class BackupArchiveTest {
     assertEquals(listOf<String?>(null, null), rows.recipes.map { it.catalogKey })
     assertEquals(listOf<String?>(null, null), rows.recipes.map { it.author })
     assertEquals(listOf<String?>(null, null, null), rows.brews.map { it.referenceKey })
+    assertEquals(listOf<Double?>(null, null, null), rows.brews.map { it.beverageG })
     assertNull(archive.settings.toSnapshot().targetRefKey)
+  }
+
+  @Test
+  fun `a format 2 backup without the beverage is read with null`() {
+    fun dropBeverage(element: JsonElement): JsonElement = when (element) {
+      is JsonObject -> JsonObject(element.filterKeys { it != "beverageG" }.mapValues { dropBeverage(it.value) })
+      is JsonArray -> JsonArray(element.map(::dropBeverage))
+      else -> element
+    }
+    val full = String(json(fullRows().toDto()))
+    assertTrue(full.contains("beverageG"))
+    val data = BackupJson.parseToJsonElement(full).let(::dropBeverage).toString().toByteArray()
+    val archive = read(zipOf(*standard(manifest = json(manifest(formatVersion = 2)), data = data)))
+
+    val rows = archive.data.toRows()
+    assertEquals(listOf<Double?>(null, null, null), rows.brews.map { it.beverageG })
+    // El resto de las preparaciones no cambia, también el método V60_NEO.
+    assertEquals(BrewMethod.V60_NEO, rows.brews[1].method)
   }
 
   @Test

@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.backup
 
 import android.content.Context
+import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.brew.PlannedAmounts
 import dev.josueamaya.pourline.coffee.CoffeeRepository
 import dev.josueamaya.pourline.coffee.label.SyntheticLabel
@@ -111,7 +112,13 @@ internal suspend fun seedEverything(
     ),
   )
   val second = brews.save(TestBrews.scalelessFinished(), TestBrews.scalelessContext(startedAtEpochMs = 1_700_100_000_000))
-  val third = brews.save(TestBrews.finished(totalMs = 45_000, seed = 3), TestBrews.context(startedAtEpochMs = 1_700_200_000_000, simulated = true))
+  val liftedThird = TestBrews.finished(totalMs = 45_000, seed = 3).let {
+    it.copy(summary = it.summary.copy(reason = FinishReason.DRIPPER_LIFTED, beverageG = 238.4))
+  }
+  val third = brews.save(
+    liftedThird,
+    TestBrews.context(startedAtEpochMs = 1_700_200_000_000, simulated = true, details = BrewDetails(method = BrewMethod.V60_NEO)),
+  )
 
   settings.theme.setMode(ThemeMode.DARK)
   settings.experience.completeOnboarding(ExperienceMode.EXPERT)

@@ -118,6 +118,7 @@ internal fun fullRows(): BackupRows {
       stabilityLevel = null, shareStable = 0.0, shareIrregular = 0.0, shareTurbulent = 0.0, doseG = null, finalRatio = null, finishReason = FinishReason.MANUAL,
       interrupted = false, unit = WeightUnit.GRAMS, scaleModel = null, simulated = false, metricVersion = 1, preview = ByteArray(48),
       referenceType = ReferenceType.CATALOG, referenceKey = "v60_basica", referenceName = "V60 recomendada",
+      method = BrewMethod.V60_NEO, beverageG = 238.4,
     ),
     BrewEntity(
       id = 3, startedAtEpochMs = 1_700_200_000_000, totalTimeMs = 90_000, totalWaterG = 150.0, avgFlowGps = 0.0, maxFlowGps = 0.0, stabilityScore = null,
@@ -142,6 +143,7 @@ internal fun fullRows(): BackupRows {
     grinderMethodRanges = listOf(
       GrinderMethodRangeEntity(1, BrewMethod.ESPRESSO, 2.0, 8.0),
       GrinderMethodRangeEntity(1, BrewMethod.V60, 40.0, 60.0),
+      GrinderMethodRangeEntity(1, BrewMethod.V60_NEO, 40.0, 60.0),
       GrinderMethodRangeEntity(2, BrewMethod.V60, 18.0, 24.0),
     ),
     grinderAnchors = listOf(
