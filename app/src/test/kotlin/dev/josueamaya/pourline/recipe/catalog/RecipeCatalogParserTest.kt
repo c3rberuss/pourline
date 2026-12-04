@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.recipe.catalog
 
 import dev.josueamaya.pourline.coffee.RoastLevel
+import dev.josueamaya.pourline.history.BrewMethod
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -59,6 +60,13 @@ class RecipeCatalogParserTest {
   @Test
   fun `an unknown method discards only that recipe`() {
     assertOnlyDiscarded(recipeJson("bad", mapOf("method" to JsonPrimitive("SIPHON"))), "SIPHON")
+  }
+
+  @Test
+  fun `a V60_NEO recipe keeps its method`() {
+    val result = parsed(catalogJson(recipeJson("neo", mapOf("method" to JsonPrimitive("V60_NEO")))))
+    assertEquals(BrewMethod.V60_NEO, result.entries.single().es.method)
+    assertTrue(result.discarded.isEmpty())
   }
 
   @Test

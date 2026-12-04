@@ -54,7 +54,7 @@ minutos: un cambio en `develop` puede tardar ese tiempo en llegar a la app.
 | `name` | sí | texto localizado |
 | `author` | no | autor o barista, sin traducir; si está, `sourceUrl` es obligatoria |
 | `context` | no | campeonato y año, o publicación (texto localizado) |
-| `method` | sí | `V60`, `KALITA_WAVE`, `CHEMEX`, `ORIGAMI`, `AEROPRESS`, `FRENCH_PRESS`, `MOKA` u `OTHER` (también existen `ESPRESSO` y `COLD_BREW`, pero no caben en el modelo de pasos). `MOKA` solo cabe si únicamente el llenado de la base es un vertido que se pesa, como en `coava_moka`; el resto son pasos `ACTION` |
+| `method` | sí | `V60`, `V60_NEO`, `KALITA_WAVE`, `CHEMEX`, `ORIGAMI`, `AEROPRESS`, `FRENCH_PRESS`, `MOKA` u `OTHER` (también existen `ESPRESSO` y `COLD_BREW`, pero no caben en el modelo de pasos). `MOKA` solo cabe si únicamente el llenado de la base es un vertido que se pesa, como en `coava_moka`; el resto son pasos `ACTION` |
 | `methodOther` | solo con `OTHER` | texto localizado ("Clever", "April"…); con otro método no puede aparecer |
 | `doseG` | sí | gramos, de 5 a 60 y con un decimal como mucho |
 | `waterTempC` | no | °C, de 0 a 100; omítela si la receta usa varias y pon cada una en la instrucción del paso |
@@ -154,9 +154,12 @@ tiempo; un ratio con decimales ("1:16,7") nunca tiene la forma `m:ss`. Un "1:13"
 
 ## Cuándo subir `schemaVersion`
 
-Cuando el cambio es algo que una versión anterior de la app no puede representar: un `BrewMethod` o `StageType` nuevo
-como valor obligatorio, o un cambio de significado de un campo. Una versión de la app que no entiende la nueva
-`schemaVersion` ignora la descarga y avisa de que hay que actualizar la app.
+Cuando el cambio es algo que una versión anterior de la app no puede representar: un `StageType` nuevo como valor
+obligatorio, o un cambio de significado de un campo. Una versión de la app que no entiende la nueva `schemaVersion`
+ignora la descarga y avisa de que hay que actualizar la app.
+
+Un `BrewMethod` nuevo **no** la sube (SPEC-014 hizo `V60_NEO` así): sube solo `revision`. Las versiones anteriores de la
+app descartan únicamente las recetas con ese método («unknown method») y el resto del catálogo sigue funcionando.
 
 Dentro de la misma `schemaVersion` se pueden añadir campos opcionales sin subirla: los campos desconocidos se ignoran. Un
 valor desconocido en una receta (por ejemplo un método que esta versión de la app no tiene) hace que se descarte solo

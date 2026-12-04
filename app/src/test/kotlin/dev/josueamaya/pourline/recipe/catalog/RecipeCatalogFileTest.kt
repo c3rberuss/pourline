@@ -34,6 +34,18 @@ class RecipeCatalogFileTest {
   }
 
   @Test
+  fun `the five NEO recipes use the V60 NEO method`() {
+    val root = CatalogJson.parseToJsonElement(catalog()) as JsonObject
+    val methods = (root["recipes"] as JsonArray).associate {
+      val recipe = it as JsonObject
+      (recipe["key"] as JsonPrimitive).content to (recipe["method"] as JsonPrimitive).content
+    }
+    val neoKeys = listOf("coffee_samurai_v60_neo", "the_word_v60_neo", "kawano_v60_neo", "kasuya_neo_brew", "kurasu_v60_neo")
+    neoKeys.forEach { assertEquals(it, "V60_NEO", methods[it]) }
+    assertEquals(neoKeys.toSet(), methods.filterValues { it == "V60_NEO" }.keys)
+  }
+
+  @Test
   fun `an invalid recipe makes the catalog check fail`() {
     val original = catalog()
     val root = CatalogJson.parseToJsonElement(original) as JsonObject

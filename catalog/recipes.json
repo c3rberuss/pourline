@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 5,
+  "revision": 6,
   "recipes": [
     {
       "key": "four_six",
@@ -3169,7 +3169,7 @@
         "es": "Artículo y vídeo sobre la Hario V60 NEO (n.º 705)",
         "en": "Article and video on the Hario V60 NEO (no. 705)"
       },
-      "method": "V60",
+      "method": "V60_NEO",
       "doseG": 15.0,
       "waterTempC": 90.0,
       "grind": {
@@ -3248,7 +3248,7 @@
         "es": "Guía de preparación de la Hario V60 NEO (tostador de Tokio)",
         "en": "Hario V60 NEO brew guide (Tokyo roaster)"
       },
-      "method": "V60",
+      "method": "V60_NEO",
       "doseG": 15.0,
       "waterTempC": 90.0,
       "grind": {
@@ -4357,7 +4357,7 @@
         "es": "Receta del fundador de LIGHT UP COFFEE (Tokio), en X y YouTube (2025)",
         "en": "Recipe by the founder of LIGHT UP COFFEE (Tokyo), on X and YouTube (2025)"
       },
-      "method": "V60",
+      "method": "V60_NEO",
       "doseG": 14.0,
       "waterTempC": 90.0,
       "grind": {
@@ -4457,7 +4457,7 @@
         "es": "Receta del 10.º aniversario de su victoria en el World Brewers Cup (2026)",
         "en": "Recipe for the 10th anniversary of his World Brewers Cup win (2026)"
       },
-      "method": "V60",
+      "method": "V60_NEO",
       "doseG": 20.0,
       "waterTempC": 95.5,
       "grind": {
@@ -4646,7 +4646,7 @@
         "es": "Receta de la ficha de la Hario V60 NEO en su tienda (Kioto)",
         "en": "Recipe from the Hario V60 NEO page of their shop (Kyoto)"
       },
-      "method": "V60",
+      "method": "V60_NEO",
       "doseG": 12.0,
       "waterTempC": 91.0,
       "grind": {

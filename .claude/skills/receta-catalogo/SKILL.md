@@ -5,8 +5,8 @@ description: Busca recetas nuevas para un método de preparación (V60, Origami,
 
 # Recetas nuevas para el catálogo
 
-Argumentos: `<método> [cantidad]`. El método es un `method` del catálogo (`V60`, `KALITA_WAVE`, `CHEMEX`, `ORIGAMI`,
-`AEROPRESS`, `FRENCH_PRESS`, `MOKA`, `OTHER`) o un gotero concreto (V60 NEO, Clever, Switch…). Cantidad por defecto: 3-4
+Argumentos: `<método> [cantidad]`. El método es un `method` del catálogo (`V60`, `V60_NEO`, `KALITA_WAVE`, `CHEMEX`,
+`ORIGAMI`, `AEROPRESS`, `FRENCH_PRESS`, `MOKA`, `OTHER`) o un gotero concreto (Clever, Switch…). Cantidad por defecto: 3-4
 por método. Si piden varios métodos, se hace todo junto (una investigación por método, en paralelo).
 
 Reglas del catálogo: `catalog/README.md` (formato, validación, tueste y redacción). Datos y fuentes de las recetas ya
@@ -18,9 +18,10 @@ investigadas: `docs/specs/anexo-catalogo-recetas.md`. Ayudante: `scripts/catalog
    a las apps: nada llega a `develop` sin que el usuario lo pida.
 2. Para cada método, ejecuta `python3 scripts/catalog_recipe.py summary <METHOD>`. Da las recetas que ya están, el
    cupo de tueste y lo que ya se investigó y descartó. Todo eso va a la lista de exclusión del encargo.
-3. Gotero sin `method` propio (V60 NEO, Clever, Switch…): usa el `method` de los filtros que usa si encaja (la V60 NEO
-   es `V60`, con "V60 NEO" en el nombre y las notas) o `OTHER` con `methodOther`. Un `method` nuevo obliga a subir
-   `schemaVersion`: no lo hagas sin preguntar. Si nunca se ha decidido cómo modelar ese gotero, pregunta al usuario.
+3. Gotero sin `method` propio (Clever, Switch…): usa el `method` de los filtros que usa si encaja o `OTHER` con
+   `methodOther`. La V60 NEO tiene `V60_NEO` (SPEC-014). Un `method` nuevo no sube `schemaVersion`, pero sí `revision`, y
+   las versiones anteriores de la app descartan esas recetas: no lo añadas sin preguntar. Si nunca se ha decidido cómo
+   modelar ese gotero, pregunta al usuario.
 
 ## 2. Investigar
 
