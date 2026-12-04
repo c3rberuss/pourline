@@ -25,6 +25,9 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   /** Una caída del peso bajo la línea base que todavía no se ha confirmado como taza retirada. */
   private class CupFall(val startMs: Long, val yieldG: Double, val cutMs: Long)
 
+  /** El salto a cero de una tara en mitad del shot cuyo ACK no ha llegado: [beforeG] es el peso bruto de antes. */
+  private class TareJump(val atMs: Long, val beforeG: Double)
+
   private var phase = EspressoPhase.ARMED
   private var target: EspressoTarget? = null
   private var alertOffsetG = 0.0
@@ -34,7 +37,6 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   /** Último estado del temporizador de la báscula. Empieza en `RESET`, como `ScaleUiState`. */
   private var lastTimer = TimerStatus.RESET
   private var lastValidWeightG: Double? = null
-  private var lastRawWeightG = 0.0
 
   // Antes de las primeras gotas.
   private val rest = ArrayDeque<Reading>()
@@ -54,6 +56,10 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   private var lastFlowMs: Long? = null
   private var maxFlowGps = 0.0
   private var cup: CupFall? = null
+
+  // Una tara en mitad del shot de la que solo ha llegado una mitad (ver [onTared]).
+  private var tareAckMs: Long? = null
+  private var tareJump: TareJump? = null
 
   private var snapshot: List<BrewSample> = emptyList()
   private var dirty = false
@@ -85,7 +91,6 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     phase = EspressoPhase.ARMED
     alertFired = false
     lastValidWeightG = null
-    lastRawWeightG = 0.0
     rest.clear()
     candidate = null
     firstDropMs = null
@@ -97,6 +102,8 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     lastFlowMs = null
     maxFlowGps = 0.0
     cup = null
+    tareAckMs = null
+    tareJump = null
     snapshot = emptyList()
     dirty = true
     publish()
@@ -117,7 +124,6 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     }
 
     if (valid) lastValidWeightG = weightG
-    lastRawWeightG = weightG
     publish()
     return drain()
   }
@@ -128,7 +134,16 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     return emptyList()
   }
 
-  @Suppress("UNUSED_PARAMETER")
+  /**
+   * La báscula confirmó una tara. Con el shot en marcha el rendimiento sigue continuo: la línea base baja el peso
+   * bruto de justo antes de que la báscula se pusiera a cero. Ese instante lo marca el salto a cero de las lecturas, y
+   * el ACK y el salto pueden llegar en cualquier orden, con hasta [EspressoConfig.tareMatchMs] entre ellos:
+   * - ACK primero: las lecturas siguen en la escala de antes hasta la primera a menos de handlingStepG de cero y más
+   *   cerca de cero que de la anterior (el salto), y la base se corre en ese momento con la lectura anterior.
+   * - Salto primero (más de [EspressoConfig.handlingStepG] desde una lectura tranquila hasta menos de eso de cero):
+   *   queda en duda y el ACK lo aplica hacia atrás, también a las muestras. Mientras está en duda, el rendimiento ya
+   *   lo cuenta como tara y una taza retirada no se confirma.
+   */
   fun onTared(nowMs: Long): List<BrewEffect> {
     when (phase) {
       EspressoPhase.ARMED, EspressoPhase.PUMPING -> {
@@ -137,16 +152,18 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
         candidate = null
         lastValidWeightG = null
       }
-      // Se corre la línea base para que el rendimiento sea continuo.
       EspressoPhase.EXTRACTING -> {
-        baselineG -= lastRawWeightG
-        window.clear()
-        recent.clear()
-        cup = null
+        val jump = tareJump
+        if (jump == null) {
+          tareAckMs = nowMs
+        } else {
+          tareJump = null
+          applyTare(jump.beforeG, jump.atMs)
+          checkAlert(currentYieldG())
+        }
       }
       EspressoPhase.FINISHED, EspressoPhase.CANCELLED -> Unit
     }
-    lastRawWeightG = 0.0
     publish()
     return drain()
   }
@@ -171,6 +188,7 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     when (phase) {
       EspressoPhase.PUMPING -> if (nowMs - t0 >= config.noDropTimeoutMs) cancel()
       EspressoPhase.EXTRACTING -> {
+        expireTare(nowMs)
         if (nowMs - t0 >= config.maxDurationMs) {
           finishWith(FinishReason.MAX_DURATION, config.maxDurationMs, currentYieldG())
         } else if (cup == null) {
@@ -340,6 +358,8 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
       finishWith(FinishReason.MAX_DURATION, config.maxDurationMs, currentYieldG())
       return
     }
+    expireTare(reading.nowMs)
+    trackTare(reading)
     samples.add(BrewSample(tMs, reading.weightG - baselineG, reading.flowGps, null, reading.valid))
     dirty = true
     recent.addLast(reading)
@@ -352,6 +372,50 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     }
     if (checkCup(reading)) return
     if (cup == null && reading.valid && isStable(reading.nowMs, null)) finishFlowStopped()
+  }
+
+  /** Las dos mitades de una tara en mitad del shot (ver [onTared]). Va antes de anotar la lectura. */
+  private fun trackTare(reading: Reading) {
+    if (!reading.valid) return
+    val before = lastValidWeightG ?: return
+    val step = abs(reading.weightG - before)
+    if (tareAckMs != null) {
+      // Cerca de cero y más cerca de cero que de la lectura anterior: la báscula ya está tarada.
+      if (abs(reading.weightG) <= config.handlingStepG && abs(reading.weightG) < step) {
+        tareAckMs = null
+        applyTare(before, reading.nowMs)
+      }
+      return
+    }
+    if (tareJump != null) {
+      // Otro salto tras el de cero: era la mano, no una tara.
+      if (step > config.handlingStepG) tareJump = null
+      return
+    }
+    val valid = recent.filter { it.valid }
+    val calm = valid.size < 2 || abs(before - valid[valid.size - 2].weightG) <= config.handlingStepG
+    if (calm && step > config.handlingStepG && abs(reading.weightG) <= config.handlingStepG) {
+      tareJump = TareJump(reading.nowMs, before)
+    }
+  }
+
+  private fun expireTare(nowMs: Long) {
+    if (tareAckMs?.let { nowMs - it > config.tareMatchMs } == true) tareAckMs = null
+    if (tareJump?.let { nowMs - it.atMs > config.tareMatchMs } == true) tareJump = null
+  }
+
+  /** Corre la línea base [shiftG] desde la lectura de [fromMs] (incluida), que ya va en la escala tarada. */
+  private fun applyTare(shiftG: Double, fromMs: Long) {
+    baselineG -= shiftG
+    val fromT = fromMs - t0
+    for (i in samples.indices) {
+      val sample = samples[i]
+      if (sample.tMs >= fromT) samples[i] = sample.copy(waterG = sample.waterG + shiftG)
+    }
+    window.removeAll { it.nowMs < fromMs }
+    recent.removeAll { it.nowMs < fromMs }
+    cup = null
+    dirty = true
   }
 
   private fun trackFlow(reading: Reading) {
@@ -400,7 +464,8 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
       return false
     }
     val fall = cup ?: openCupFall(reading).also { cup = it }
-    if (reading.nowMs - fall.startMs < config.cupRemovedConfirmMs) return false
+    // Un salto a cero en duda puede ser una tara (con la taza sin tarar, la báscula a cero queda bajo la línea base).
+    if (tareJump != null || reading.nowMs - fall.startMs < config.cupRemovedConfirmMs) return false
     finishWith(FinishReason.CUP_REMOVED, fall.startMs - t0, fall.yieldG, cutSamplesAtMs = fall.cutMs)
     return true
   }
@@ -422,8 +487,11 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     return CupFall(reading.nowMs, (weightG - baselineG).coerceAtLeast(0.0), cutMs)
   }
 
-  /** El agua del último peso válido, sin la línea base. */
-  private fun currentYieldG(): Double = ((lastValidWeightG ?: baselineG) - baselineG).coerceAtLeast(0.0)
+  /** El agua del último peso válido, sin la línea base. Un salto a cero que espera su ACK ya cuenta como tara. */
+  private fun currentYieldG(): Double {
+    val base = baselineG - (tareJump?.beforeG ?: 0.0)
+    return ((lastValidWeightG ?: base) - base).coerceAtLeast(0.0)
+  }
 
   private fun finishWith(reason: FinishReason, totalTimeMs: Long, yieldG: Double, cutSamplesAtMs: Long? = null) {
     if (cutSamplesAtMs != null) {
@@ -448,6 +516,8 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     window.clear()
     recent.clear()
     cup = null
+    tareAckMs = null
+    tareJump = null
     snapshot = samples.toList()
     dirty = true
     // La desconexión no puede enviar nada a la báscula; el resto de motivos dejan el reloj parado.

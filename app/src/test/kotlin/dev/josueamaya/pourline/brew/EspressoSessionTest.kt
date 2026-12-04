@@ -340,6 +340,107 @@ class EspressoSessionTest {
     assertTrue(s.effects.none { it is BrewEffect.Finished })
   }
 
+  // --- Tara en mitad del shot ---
+
+  @Test
+  fun `a tare ack mid shot keeps the yield when finishing before the next reading`() {
+    val s = extracting()
+    s.rise(2.0, 14_000)
+    val yieldG = s.netG
+
+    s.tare()
+    s.finish()
+
+    assertEquals(FinishReason.MANUAL, s.finished.reason)
+    assertEquals(yieldG, s.finished.totalWaterG, 1e-9)
+  }
+
+  @Test
+  fun `a tare ack before the zero reading keeps the yield continuous`() {
+    val s = extracting()
+    s.rise(2.0, 14_000)
+    val yieldG = s.netG
+
+    s.tare()
+    // Una lectura que ya venía en camino, todavía sin tarar, y luego las tardas, con el café cayendo.
+    s.sample(yieldG + 0.2, 2.0)
+    for (i in 0..10) s.sample(0.2 * i, 2.0)
+    s.finish()
+
+    assertEquals(yieldG + 0.2 + 2.0, s.finished.totalWaterG, 1e-9)
+    val water = s.finishedBrews.single().samples.map { it.waterG }
+    assertTrue("$water", water.zipWithNext().all { (a, b) -> b >= a - 1e-9 })
+  }
+
+  @Test
+  fun `a zero reading before the tare ack keeps the yield continuous`() {
+    val s = extracting()
+    s.rise(2.0, 14_000)
+    val yieldG = s.netG
+
+    s.sample(0.0, 2.0)
+    s.sample(0.2, 2.0)
+    s.tare()
+    for (i in 2..10) s.sample(0.2 * i, 2.0)
+    s.finish()
+
+    assertEquals(yieldG + 2.0, s.finished.totalWaterG, 1e-9)
+    // Las muestras de antes del ACK también se corrigen.
+    val water = s.finishedBrews.single().samples.map { it.waterG }
+    assertTrue("$water", water.zipWithNext().all { (a, b) -> b >= a - 1e-9 })
+  }
+
+  @Test
+  fun `a zero reading waiting for its tare ack still counts as a tare`() {
+    val s = extracting()
+    s.rise(2.0, 14_000)
+    val yieldG = s.netG
+
+    s.sample(0.0, 2.0)
+    s.finish()
+
+    assertEquals(yieldG, s.finished.totalWaterG, 1e-9)
+  }
+
+  @Test
+  fun `a late tare ack with an untared cup is not a removed cup`() {
+    val s = scale()
+    s.sample(120.0)
+    s.hold(3_000)
+    s.rise(2.0, 10_000)
+    assertEquals(EspressoPhase.EXTRACTING, s.phase)
+    val yieldG = s.netG - 120.0
+
+    // Tarada, la báscula marca 0: bajo la línea base (120 g), como si se hubiera retirado la taza.
+    for (i in 0..3) s.sample(0.2 * i, 2.0)
+    s.tare()
+    for (i in 4..10) s.sample(0.2 * i, 2.0)
+
+    assertEquals(EspressoPhase.EXTRACTING, s.phase)
+    s.finish()
+    assertEquals(FinishReason.MANUAL, s.finished.reason)
+    assertEquals(yieldG + 2.0, s.finished.totalWaterG, 1e-6)
+  }
+
+  @Test
+  fun `a drop to zero without a tare ack is still a removed cup`() {
+    val s = scale()
+    s.sample(120.0)
+    s.hold(3_000)
+    s.rise(2.0, 10_000)
+    val yieldG = s.netG - 120.0
+    val removedMs = s.nowMs + 100
+
+    // Una taza sin tarar retirada: la báscula marca 0 y no llega ningún ACK.
+    s.sample(0.0)
+    s.hold(1_500)
+
+    assertEquals(EspressoPhase.FINISHED, s.phase)
+    assertEquals(FinishReason.CUP_REMOVED, s.finished.reason)
+    assertEquals(yieldG, s.finished.totalWaterG, 1e-6)
+    assertEquals(removedMs - s.state.brew.t0MonoMs!!, s.finished.totalTimeMs)
+  }
+
   // --- Cancelación ---
 
   @Test

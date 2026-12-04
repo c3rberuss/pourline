@@ -147,6 +147,14 @@ primera lectura tranquila, la última antes de que la mano toque la taza. Un esp
 100 ms, así que un salto mayor es la mano, tanto al apretar la taza como al levantarla. Si no hay ninguna lectura
 tranquila en los 2 s anteriores, se toma la última lectura válida antes de la caída.
 
+**Tara durante el shot:** en `Extracting`, una tara confirmada no cambia el rendimiento: la línea base baja el peso de
+justo antes de que la báscula se pusiera a cero. Ese instante es el salto a cero de las lecturas, y el ACK de la tara y
+ese salto pueden llegar en cualquier orden, con hasta `tareMatchMs` (1 s) entre ellos. Si llega antes el ACK, la base se
+corre con la primera lectura cerca de cero. Si llega antes el salto (desde una lectura tranquila hasta menos de
+`handlingStepG` de cero), el ACK lo aplica hacia atrás, también a la gráfica; mientras tanto el rendimiento ya lo cuenta
+como tara y la taza retirada no se confirma (con la taza sin tarar, la báscula a cero queda bajo la línea base). Sin ACK
+en ese plazo, el salto se trata como cualquier otra lectura.
+
 **Valores:** todos los umbrales viven en `EspressoConfig` (equivalente a `BrewConfig`) y se
 calibrarán con la DOT:
 
@@ -162,6 +170,7 @@ calibrarán con la DOT:
 | `cupRemovedMarginG` | 1,0 g |
 | `cupRemovedConfirmMs` | 200 ms |
 | `handlingStepG` | 1,0 g |
+| `tareMatchMs` | 1 000 ms |
 
 **Aviso del objetivo:** con rendimiento objetivo, cuando el peso alcanza `objetivo − N` suena el
 aviso de cambio de paso que ya existe (sonido o vibración, `StageNotifier`). Suena una sola vez por

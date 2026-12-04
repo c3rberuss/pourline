@@ -31,6 +31,8 @@ data class EspressoConfig(
   val baselineLagMs: Long = 1_000,
   /** Cuánto se mira hacia atrás para encontrar la última lectura tranquila antes de que se retire la taza. */
   val cupLookbackMs: Long = 2_000,
+  /** Tiempo máximo entre el ACK de una tara en mitad del shot y el salto a cero de las lecturas, en cualquier orden. */
+  val tareMatchMs: Long = 1_000,
 ) {
   companion object {
     /** Versión de las constantes con las que se detecta el shot; se sube al cambiar un umbral que afecte al resumen. */
