@@ -88,6 +88,11 @@ data class PrepConfig(
   val minDripperG: Double = 10.0,
   val autoCaptureMinShare: Double = 0.5,
   val recaptureMaxShare: Double = 1.5,
+  /**
+   * Con gotero y la sesión armada, un aumento sobre el gotero mayor que esta fracción de la dosis objetivo es agua: la
+   * dosis ya no se recaptura (SPEC-014).
+   */
+  val armedRecaptureMaxShare: Double = 1.1,
   val recaptureDeltaG: Double = 0.3,
   val zeroToleranceG: Double = 0.3,
   val tareSettleMs: Long = 1_000,
@@ -138,6 +143,9 @@ class PrepFlow(
 
   /** Con gotero: una tara en el paso de verter deja de recapturar la dosis. */
   private var tareInPour = false
+
+  /** Con gotero: ya cayó agua en el paso de verter (el aumento pasó de [PrepConfig.armedRecaptureMaxShare]). */
+  private var waterSeen = false
 
   /**
    * Empieza en el paso 1; con una dosis ya capturada ([knownDoseG]) el paso 2 se da por hecho (D24). [fromBeans]: esa
@@ -367,10 +375,20 @@ class PrepFlow(
     return listOf(PrepEffect.SetDose(dose), PrepEffect.SetDripper(state.dripperG, state.tareOffsetG), PrepEffect.Arm)
   }
 
-  /** Mientras la sesión sigue armada, el café que se añade tras la captura corrige la dosis (hasta el 150 %). */
+  /**
+   * Mientras la sesión sigue armada, el café que se añade tras una captura temprana corrige la dosis. Un aumento mayor
+   * que el 110 % de la dosis objetivo es agua (un chorro que aún no arrancó la sesión): desde ahí no hay recaptura.
+   */
   private fun recaptureArmed(grams: Double, nowMs: Long): List<PrepEffect> {
-    if (state.doseSkipped || tareInPour) return emptyList()
-    return recapture(grams - doseBaseG, nowMs)
+    if (state.doseSkipped || tareInPour || waterSeen) return emptyList()
+    val increase = grams - doseBaseG
+    if (increase > objectiveDoseG * config.armedRecaptureMaxShare) {
+      waterSeen = true
+      window.clear()
+      publishProgress()
+      return emptyList()
+    }
+    return recapture(increase, nowMs)
   }
 
   // --- Dosis ---
@@ -450,6 +468,7 @@ class PrepFlow(
     lastValidG = null
     doseBaseG = 0.0
     tareInPour = false
+    waterSeen = false
   }
 
   private fun round1(value: Double): Double = Math.round(value * 10.0) / 10.0

@@ -589,13 +589,25 @@ class PrepFlowTest {
   }
 
   @Test
-  fun `in the pour step the dose is recaptured up to 150 percent`() {
+  fun `in the pour step the dose is recaptured up to 110 percent`() {
+    toDripperDoseStep()
+    hold(108.0, 2_500) // una pausa con 8 g: captura temprana
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(8.0, flow.state.doseG!!, 0.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0)), hold(115.0, 2_500))
+    assertEquals(listOf(PrepEffect.SetDose(16.5)), hold(116.5, 2_500))
+    assertEquals(16.5, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `water in the pour step stops the recapture for good`() {
     toArmedPour()
-    assertEquals(listOf(PrepEffect.SetDose(20.0)), hold(120.0, 2_500))
-    assertEquals(20.0, flow.state.doseG!!, 0.0)
-    // Más del 150 % del objetivo (22,5 g) es agua: no es café.
-    assertTrue(hold(130.0, 3_000).isEmpty())
-    assertEquals(20.0, flow.state.doseG!!, 0.0)
+    // Un chorro corto que no arranca la sesión y luego una pausa: 19 g sobre el gotero es agua, no café.
+    assertTrue(hold(119.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertEquals(0f, flow.state.stableProgress, 0f)
+    assertTrue(hold(116.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
   }
 
   @Test

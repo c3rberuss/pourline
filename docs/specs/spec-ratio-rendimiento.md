@@ -100,6 +100,9 @@ Flujo con gotero, cuatro pasos:
 - **Granos pesados (`fromBeans`):** la dosis de los granos se conserva. El paso 3 la recaptura
   como el aumento sobre el gotero si la lectura estable está entre el 50 % y el 150 % del objetivo y
   difiere más de 0,3 g, igual que la recaptura actual. «Saltar» conserva la dosis.
+- **Recaptura con la sesión armada:** el café que se añade tras una captura temprana corrige la
+  dosis, pero un aumento sobre el gotero mayor que `armedRecaptureMaxShare` (110 %) de la dosis
+  objetivo es agua (un chorro corto que aún no arrancó la sesión): desde ahí ya no se recaptura.
 - **Desconexión durante los pasos:** se vuelve a `TARE` como hoy (`onDisconnected`) y se borra el
   peso del gotero capturado.
 - **Sin gotero en el método:** los pasos siguen siendo los de hoy (`TARE`, `DOSE`,

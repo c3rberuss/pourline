@@ -229,10 +229,23 @@ class ScaleSessionManagerDripperTest {
 
   @Test
   fun `the dose is recaptured in the pour step until the brew starts`() {
-    armedWithDripper()
-    hold(120.0, 2_500)
-    assertEquals(20.0, ui.dose!!, 1e-9)
+    selectRecipe(BrewMethod.V60)
+    manager.startSession(plan)
+    manager.prepSkip()
+    hold(100.0, 2_500)
+    hold(108.0, 2_500) // una pausa con 8 g: captura temprana y sesión armada
+    assertEquals(PrepStep.POUR, ui.prep!!.step)
+    assertEquals(8.0, ui.dose!!, 1e-9)
+    hold(115.0, 2_500)
+    assertEquals(15.0, ui.dose!!, 1e-9)
     assertTrue(ui.brew.phase is BrewPhase.Armed)
+  }
+
+  @Test
+  fun `water that does not start the brew is not recaptured as dose`() {
+    armedWithDripper()
+    hold(119.0, 2_500)
+    assertEquals(15.0, ui.dose!!, 1e-9)
   }
 
   @Test
