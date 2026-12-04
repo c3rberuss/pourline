@@ -161,8 +161,9 @@ termina tras `dripperInactivityMs` (5 min, o `autoFinishSeconds` si es mayor) si
   la versión 8 a la 9 (`HistoryDatabase.VERSION`, `Migrations.kt`).
 - `BrewMethod.V60_NEO`.
 - Copia de seguridad (SPEC-011): los DTO de `backup` incluyen `beverageG` y aceptan `V60_NEO`.
-  Una copia antigua sin `beverageG` se importa con `null`. Cambiar o no `FORMAT_VERSION` lo decide
-  el plan, según las reglas de SPEC-011 §3.8.
+  Una copia antigua sin `beverageG` se importa con `null`. El formato pasa a `FORMAT_VERSION = 4`
+  (el 3 es el del espresso, SPEC-015), así una versión que solo conoce el 3 rechaza la copia con
+  «versión más nueva» en vez de darla por corrupta (SPEC-011 §3.8).
 
 ### 3.6 V60 NEO
 

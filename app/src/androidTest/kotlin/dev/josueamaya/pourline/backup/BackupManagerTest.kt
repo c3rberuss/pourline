@@ -95,7 +95,7 @@ class BackupManagerTest {
 
     val manifest = BackupJson.parseToJsonElement(textOf(file, "manifest.json")).jsonObject
     assertEquals("pourline", manifest.getValue("app").toString().trim('"'))
-    assertEquals("3", manifest.getValue("formatVersion").toString())
+    assertEquals("4", manifest.getValue("formatVersion").toString())
     assertEquals(HistoryDatabase.VERSION.toString(), manifest.getValue("schemaVersion").toString())
     assertEquals("1.0-test", manifest.getValue("appVersionName").toString().trim('"'))
     assertEquals("7", manifest.getValue("appVersionCode").toString())

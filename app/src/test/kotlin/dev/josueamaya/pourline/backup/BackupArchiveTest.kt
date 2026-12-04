@@ -214,7 +214,7 @@ class BackupArchiveTest {
   }
 
   @Test
-  fun `a format 2 backup without the beverage is read with null`() {
+  fun `a format 3 backup without the beverage is read with null`() {
     fun dropBeverage(element: JsonElement): JsonElement = when (element) {
       is JsonObject -> JsonObject(element.filterKeys { it != "beverageG" }.mapValues { dropBeverage(it.value) })
       is JsonArray -> JsonArray(element.map(::dropBeverage))
@@ -223,7 +223,7 @@ class BackupArchiveTest {
     val full = String(json(fullRows().toDto()))
     assertTrue(full.contains("beverageG"))
     val data = BackupJson.parseToJsonElement(full).let(::dropBeverage).toString().toByteArray()
-    val archive = read(zipOf(*standard(manifest = json(manifest(formatVersion = 2)), data = data)))
+    val archive = read(zipOf(*standard(manifest = json(manifest(formatVersion = 3)), data = data)))
 
     val rows = archive.data.toRows()
     assertEquals(listOf<Double?>(null, null, null, null), rows.brews.map { it.beverageG })
@@ -257,10 +257,10 @@ class BackupArchiveTest {
   }
 
   @Test
-  fun `a format 3 archive round trips`() {
+  fun `a format 4 archive round trips`() {
     val archive = read(write())
 
-    assertEquals(3, archive.manifest.formatVersion)
+    assertEquals(4, archive.manifest.formatVersion)
     assertRowsEqual(fullRows(), archive.data.toRows())
     assertEquals(1.5f, archive.settings.toSnapshot().espressoAlertOffsetG)
     val shot = archive.data.toRows().brews.single { it.id == 4L }
