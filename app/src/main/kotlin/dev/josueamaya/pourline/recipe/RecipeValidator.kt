@@ -1,5 +1,7 @@
 package dev.josueamaya.pourline.recipe
 
+import dev.josueamaya.pourline.history.BrewMethod
+
 sealed interface RecipeError {
   data object NameRequired : RecipeError
 
@@ -23,6 +25,18 @@ sealed interface RecipeError {
 
   /** Fuente no vacía que no es una URL `http(s)://` válida (ver [RecipeValidator.isValidSourceUrl]). */
   data object SourceUrlInvalid : RecipeError
+
+  /** Espresso (SPEC-015): rendimiento ausente, fuera de 5-150 g o con más de un decimal. */
+  data object YieldInvalid : RecipeError
+
+  /** Espresso: rango de tiempo con un solo extremo, o sin cumplir `5 ≤ mín ≤ máx ≤ 120` s. */
+  data object ShotTimeInvalid : RecipeError
+
+  /** Espresso: la receta no puede tener pasos. */
+  data object EspressoHasStages : RecipeError
+
+  /** Una receta que no es de espresso con rendimiento o rango de tiempo. */
+  data object EspressoFieldsOnFilter : RecipeError
 
   sealed interface StageError : RecipeError {
     val index: Int
@@ -61,16 +75,33 @@ object RecipeValidator {
   const val MAX_AUTHOR = 100
   const val MAX_SOURCE_URL = 500
 
+  // Espresso (SPEC-015).
+  const val ESPRESSO_MIN_DOSE_G = 5.0
+  const val ESPRESSO_MAX_DOSE_G = 30.0
+  const val MIN_YIELD_G = 5.0
+  const val MAX_YIELD_G = 150.0
+  const val MIN_SHOT_S = 5
+  const val MAX_SHOT_S = 120
+
   fun validate(recipe: Recipe): List<RecipeError> {
     val errors = ArrayList<RecipeError>()
+    val espresso = recipe.method == BrewMethod.ESPRESSO
     if (recipe.name.isBlank()) errors += RecipeError.NameRequired
-    if (!recipe.doseG.inRange(MIN_DOSE_G, MAX_DOSE_G) || !recipe.doseG.hasOneDecimalAtMost()) errors += RecipeError.DoseInvalid
+    val (minDose, maxDose) = if (espresso) ESPRESSO_MIN_DOSE_G to ESPRESSO_MAX_DOSE_G else MIN_DOSE_G to MAX_DOSE_G
+    if (!recipe.doseG.inRange(minDose, maxDose) || !recipe.doseG.hasOneDecimalAtMost()) errors += RecipeError.DoseInvalid
     if ((recipe.author?.trim()?.length ?: 0) > MAX_AUTHOR) errors += RecipeError.AuthorTooLong
     recipe.sourceUrl?.takeIf { it.isNotBlank() }?.let { if (!isValidSourceUrl(it)) errors += RecipeError.SourceUrlInvalid }
     recipe.waterTempC?.let { temp ->
       if (!temp.inRange(0.0, MAX_TEMP_C) || !temp.hasOneDecimalAtMost()) errors += RecipeError.TempInvalid
     }
-    if (recipe.stages.size !in 1..MAX_STAGES) {
+    if (espresso) {
+      validateEspresso(recipe, errors)
+    } else if (recipe.yieldG != null || recipe.shotTimeMinS != null || recipe.shotTimeMaxS != null) {
+      errors += RecipeError.EspressoFieldsOnFilter
+    }
+    if (espresso) {
+      // Sin tramos: ya se ha validado arriba.
+    } else if (recipe.stages.size !in 1..MAX_STAGES) {
       errors += RecipeError.StageCountInvalid
     } else {
       if (recipe.stages.none { it.type == StageType.POUR }) errors += RecipeError.NoPour
@@ -94,6 +125,18 @@ object RecipeValidator {
       if (recipe.stages.last().startMs >= MAX_LAST_START_MS) errors += RecipeError.LastStartTooLate
     }
     return errors
+  }
+
+  /** Rendimiento, rango de tiempo y ausencia de tramos de una receta de espresso (§3.5 de SPEC-015). */
+  private fun validateEspresso(recipe: Recipe, errors: MutableList<RecipeError>) {
+    val yieldG = recipe.yieldG
+    if (yieldG == null || !yieldG.inRange(MIN_YIELD_G, MAX_YIELD_G) || !yieldG.hasOneDecimalAtMost()) errors += RecipeError.YieldInvalid
+    val min = recipe.shotTimeMinS
+    val max = recipe.shotTimeMaxS
+    if ((min != null || max != null) && (min == null || max == null || min < MIN_SHOT_S || min > max || max > MAX_SHOT_S)) {
+      errors += RecipeError.ShotTimeInvalid
+    }
+    if (recipe.stages.isNotEmpty()) errors += RecipeError.EspressoHasStages
   }
 
   /**

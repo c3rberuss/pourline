@@ -35,8 +35,11 @@ data class Recipe(
   val shotTimeMinS: Int? = null,
   val shotTimeMaxS: Int? = null,
 ) {
-  /** El agua acumulada del último paso `POUR`. */
-  val totalWaterG: Double get() = stages.lastOrNull { it.type == StageType.POUR }?.targetWaterG ?: 0.0
+  /** Una receta de espresso (SPEC-015). Con pasos, solo si es anterior a ese spec (se trata como espresso). */
+  val isEspresso: Boolean get() = method == BrewMethod.ESPRESSO
+
+  /** El rendimiento si lo hay (espresso), si no el agua acumulada del último paso `POUR`. */
+  val totalWaterG: Double get() = yieldG ?: stages.lastOrNull { it.type == StageType.POUR }?.targetWaterG ?: 0.0
   val ratio: Double get() = totalWaterG / doseG
 
   /**

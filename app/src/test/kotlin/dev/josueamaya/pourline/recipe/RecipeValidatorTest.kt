@@ -221,4 +221,71 @@ class RecipeValidatorTest {
     assertTrue(errors(valid().copy(author = "   ", sourceUrl = "   ")).isEmpty())
     assertTrue(errors(valid().copy(author = null, sourceUrl = null)).isEmpty())
   }
+
+  private fun espresso() = Recipe(
+    name = "Espresso 1:2",
+    method = BrewMethod.ESPRESSO,
+    doseG = 18.0,
+    stages = emptyList(),
+    yieldG = 36.0,
+    shotTimeMinS = 25,
+    shotTimeMaxS = 30,
+  )
+
+  @Test
+  fun `a valid espresso recipe has no errors`() {
+    assertTrue(errors(espresso()).isEmpty())
+    assertTrue(errors(espresso().copy(shotTimeMinS = null, shotTimeMaxS = null)).isEmpty())
+    assertTrue(errors(espresso().copy(waterTempC = 93.0, notes = "Molienda fina")).isEmpty())
+  }
+
+  @Test
+  fun `espresso dose must be 5 to 30 g with one decimal`() {
+    assertTrue(errors(espresso().copy(doseG = 5.0)).isEmpty())
+    assertTrue(errors(espresso().copy(doseG = 30.0)).isEmpty())
+    assertEquals(listOf(RecipeError.DoseInvalid), errors(espresso().copy(doseG = 4.9)))
+    assertEquals(listOf(RecipeError.DoseInvalid), errors(espresso().copy(doseG = 30.1)))
+    assertEquals(listOf(RecipeError.DoseInvalid), errors(espresso().copy(doseG = 18.25)))
+    // Un filtrado sigue admitiendo hasta 60 g.
+    assertTrue(errors(valid().copy(doseG = 45.0)).isEmpty())
+  }
+
+  @Test
+  fun `espresso yield is required and 5 to 150 g with one decimal`() {
+    assertEquals(listOf(RecipeError.YieldInvalid), errors(espresso().copy(yieldG = null)))
+    assertTrue(errors(espresso().copy(yieldG = 5.0)).isEmpty())
+    assertTrue(errors(espresso().copy(yieldG = 150.0)).isEmpty())
+    assertTrue(errors(espresso().copy(yieldG = 36.5)).isEmpty())
+    assertEquals(listOf(RecipeError.YieldInvalid), errors(espresso().copy(yieldG = 4.9)))
+    assertEquals(listOf(RecipeError.YieldInvalid), errors(espresso().copy(yieldG = 150.1)))
+    assertEquals(listOf(RecipeError.YieldInvalid), errors(espresso().copy(yieldG = 36.25)))
+    assertEquals(listOf(RecipeError.YieldInvalid), errors(espresso().copy(yieldG = Double.NaN)))
+  }
+
+  @Test
+  fun `the shot time needs both ends and 5 ≤ min ≤ max ≤ 120`() {
+    val bad = listOf(RecipeError.ShotTimeInvalid)
+    assertEquals(bad, errors(espresso().copy(shotTimeMinS = 25, shotTimeMaxS = null)))
+    assertEquals(bad, errors(espresso().copy(shotTimeMinS = null, shotTimeMaxS = 30)))
+    assertEquals(bad, errors(espresso().copy(shotTimeMinS = 4, shotTimeMaxS = 30)))
+    assertEquals(bad, errors(espresso().copy(shotTimeMinS = 25, shotTimeMaxS = 121)))
+    assertEquals(bad, errors(espresso().copy(shotTimeMinS = 30, shotTimeMaxS = 25)))
+    assertTrue(errors(espresso().copy(shotTimeMinS = 25, shotTimeMaxS = 25)).isEmpty())
+    assertTrue(errors(espresso().copy(shotTimeMinS = 5, shotTimeMaxS = 120)).isEmpty())
+  }
+
+  @Test
+  fun `an espresso recipe cannot have stages`() {
+    val withStages = espresso().copy(stages = listOf(stage(0, 36.0, 25)))
+    assertEquals(listOf(RecipeError.EspressoHasStages), errors(withStages))
+  }
+
+  @Test
+  fun `a filter recipe cannot have espresso fields`() {
+    val bad = listOf(RecipeError.EspressoFieldsOnFilter)
+    assertEquals(bad, errors(valid().copy(yieldG = 36.0)))
+    assertEquals(bad, errors(valid().copy(shotTimeMinS = 25, shotTimeMaxS = 30)))
+    assertEquals(bad, errors(valid().copy(method = null, yieldG = 36.0)))
+    assertTrue(errors(valid()).isEmpty())
+  }
 }
