@@ -46,6 +46,6 @@ class BackupFormatTest {
       (json["counts"] as JsonObject).keys,
     )
     assertEquals("pourline", (json["app"] as kotlinx.serialization.json.JsonPrimitive).content)
-    assertEquals(2, FORMAT_VERSION)
+    assertEquals(3, FORMAT_VERSION)
   }
 }

@@ -43,6 +43,7 @@ class SettingsSnapshotTest {
     stageSound = false,
     defaultGrinderId = 4,
     grinderCatalogVersion = 2,
+    espressoAlertOffsetG = 3.5f,
   )
 
   @Test
@@ -281,5 +282,32 @@ class SettingsSnapshotTest {
     restored.restoreFrom(SettingsSnapshot())
     assertNull(restored.reference.value)
     assertFalse(other.values.containsKey("target_ref_key"))
+  }
+
+  @Test
+  fun `the espresso alert is exported and restored`() {
+    brew.setEspressoAlertOffsetG(3.5)
+
+    assertEquals(3.5f, brew.exportInto(SettingsSnapshot()).espressoAlertOffsetG)
+    assertEquals(3.5f, prefs.values["espresso_alert_offset_g"])
+
+    val other = BrewSettings(FakeSharedPreferences())
+    other.restoreFrom(SettingsSnapshot(espressoAlertOffsetG = 0.5f))
+    assertEquals(0.5, other.espressoAlertOffsetG.value, 0.0)
+
+    // Un valor fuera de la lista cae en el de por defecto, sin lanzar.
+    other.restoreFrom(SettingsSnapshot(espressoAlertOffsetG = 7.3f))
+    assertEquals(BrewSettings.DEFAULT_ESPRESSO_ALERT_G, other.espressoAlertOffsetG.value, 0.0)
+  }
+
+  @Test
+  fun `a snapshot without it keeps the default`() {
+    brew.setEspressoAlertOffsetG(4.5)
+
+    brew.restoreFrom(SettingsSnapshot())
+
+    assertEquals(BrewSettings.DEFAULT_ESPRESSO_ALERT_G, brew.espressoAlertOffsetG.value, 0.0)
+    assertFalse(prefs.values.containsKey("espresso_alert_offset_g"))
+    assertNull(brew.exportInto(SettingsSnapshot()).espressoAlertOffsetG)
   }
 }

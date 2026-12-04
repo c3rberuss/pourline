@@ -106,7 +106,7 @@ fun RecipeEditScreen(
   onBack: () -> Unit,
   onDuplicated: (Long) -> Unit,
   onOpenConverter: ((ConverterArgs) -> Unit)? = null,
-  /** Abre el generador 4:6; `null` lo oculta (solo se ofrece al crear una receta desde cero). */
+  /** Abre el generador 4:6; `null` lo oculta (solo se ofrece al crear una receta desde cero y con un método que no sea espresso). */
   onOpenFourSix: (() -> Unit)? = null,
   shareSender: ShareSender = rememberShareSender(),
 ) {
@@ -117,6 +117,7 @@ fun RecipeEditScreen(
   val grinders by viewModel.grinders.collectAsStateWithLifecycle()
   val currentGrinder by viewModel.currentGrinder.collectAsStateWithLifecycle()
   val sharePrompt by viewModel.share.collectAsStateWithLifecycle()
+  val pendingMethod by viewModel.pendingMethod.collectAsStateWithLifecycle()
   var confirmDiscard by rememberSaveable { mutableStateOf(false) }
   val snackbar = remember { SnackbarHostState() }
   val launcher = rememberShareLauncher(shareSender, snackbar)
@@ -167,13 +168,16 @@ fun RecipeEditScreen(
           AntIconButton(AntIcons.ArrowLeft, contentDescription = stringResource(R.string.scale_back), onClick = requestBack)
         },
         actions = {
-          AntIconButton(
-            AntIcons.Share,
-            contentDescription = stringResource(R.string.recipe_share_action),
-            onClick = viewModel::prepareShare,
-            modifier = Modifier.testTag("recipe_edit_share"),
-            enabled = viewModel.isExisting && ready && !dirty,
-          )
+          // Una receta de espresso no se comparte (SPEC-015, D33).
+          if (!form.isEspresso) {
+            AntIconButton(
+              AntIcons.Share,
+              contentDescription = stringResource(R.string.recipe_share_action),
+              onClick = viewModel::prepareShare,
+              modifier = Modifier.testTag("recipe_edit_share"),
+              enabled = viewModel.isExisting && ready && !dirty,
+            )
+          }
         },
       )
     },
@@ -188,7 +192,8 @@ fun RecipeEditScreen(
       verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.base),
     ) {
       if (adjustments.isNotEmpty()) AdjustmentsAlert(adjustments)
-      if (onOpenFourSix != null) {
+      // El 4:6 genera una receta de filtrado: no se ofrece con el formato de espresso.
+      if (onOpenFourSix != null && !form.isEspresso) {
         AntButton(
           text = stringResource(R.string.recipe_edit_four_six),
           onClick = onOpenFourSix,
@@ -209,7 +214,7 @@ fun RecipeEditScreen(
       AntSelect(
         options = options,
         selected = form.method,
-        onSelect = { m -> viewModel.update { it.copy(method = m) } },
+        onSelect = viewModel::selectMethod,
         label = stringResource(R.string.recipe_edit_method),
         modifier = Modifier.fillMaxWidth().tourAnchor("recipe_edit_method"),
         testTag = "recipe_edit_method",
@@ -281,51 +286,56 @@ fun RecipeEditScreen(
         tag = "recipe_edit_dose",
       )
 
-      AntText(stringResource(R.string.recipe_edit_stages), style = AntTheme.typography.heading5)
-      errors.general?.let { ErrorText(it, "recipe_edit_error_general") }
-      form.stages.forEachIndexed { i, stage ->
-        StageCard(
-          index = i,
-          count = form.stages.size,
-          stage = stage,
-          errors = errors.stages.getOrNull(i) ?: StageFieldErrors(),
-          canRemove = form.canRemoveStage,
-          canMoveUp = form.canMoveStageUp(i),
-          canMoveDown = form.canMoveStageDown(i),
-          justMoved = moved?.takeIf { it.index == i },
-          onChange = { changed -> viewModel.update { it.updateStage(i, changed) } },
-          onTypeChange = { type -> viewModel.update { it.setStageType(i, type) } },
-          onRemove = {
+      if (form.isEspresso) {
+        EspressoFields(form, errors, onChange = viewModel::update)
+      } else {
+        AntText(stringResource(R.string.recipe_edit_stages), style = AntTheme.typography.heading5)
+        errors.general?.let { ErrorText(it, "recipe_edit_error_general") }
+        form.stages.forEachIndexed { i, stage ->
+          StageCard(
+            index = i,
+            count = form.stages.size,
+            stage = stage,
+            errors = errors.stages.getOrNull(i) ?: StageFieldErrors(),
+            canRemove = form.canRemoveStage,
+            canMoveUp = form.canMoveStageUp(i),
+            canMoveDown = form.canMoveStageDown(i),
+            justMoved = moved?.takeIf { it.index == i },
+            onChange = { changed -> viewModel.update { it.updateStage(i, changed) } },
+            onTypeChange = { type -> viewModel.update { it.setStageType(i, type) } },
+            onRemove = {
+              moved = null
+              viewModel.update { it.removeStage(i) }
+            },
+            onMoveUp = {
+              if (form.canMoveStageUp(i)) {
+                viewModel.update { it.moveStageUp(i) }
+                moved = MovedStage(i - 1, (moved?.serial ?: 0) + 1)
+              }
+            },
+            onMoveDown = {
+              if (form.canMoveStageDown(i)) {
+                viewModel.update { it.moveStageDown(i) }
+                moved = MovedStage(i + 1, (moved?.serial ?: 0) + 1)
+              }
+            },
+          )
+        }
+        AntButton(
+          text = stringResource(R.string.recipe_edit_add_stage),
+          onClick = {
             moved = null
-            viewModel.update { it.removeStage(i) }
+            viewModel.update { it.addStage() }
           },
-          onMoveUp = {
-            if (form.canMoveStageUp(i)) {
-              viewModel.update { it.moveStageUp(i) }
-              moved = MovedStage(i - 1, (moved?.serial ?: 0) + 1)
-            }
-          },
-          onMoveDown = {
-            if (form.canMoveStageDown(i)) {
-              viewModel.update { it.moveStageDown(i) }
-              moved = MovedStage(i + 1, (moved?.serial ?: 0) + 1)
-            }
-          },
+          modifier = Modifier.fillMaxWidth().tourAnchor("recipe_add_stage").testTag("recipe_add_stage"),
+          enabled = form.canAddStage,
+          icon = AntIcons.Plus,
         )
+
       }
-      AntButton(
-        text = stringResource(R.string.recipe_edit_add_stage),
-        onClick = {
-          moved = null
-          viewModel.update { it.addStage() }
-        },
-        modifier = Modifier.fillMaxWidth().tourAnchor("recipe_add_stage").testTag("recipe_add_stage"),
-        enabled = form.canAddStage,
-        icon = AntIcons.Plus,
-      )
 
       Totals(form)
-      if (LocalExperienceMode.current.shows(ExpertFeature.RECIPE_CURVE_PREVIEW)) Preview(form)
+      if (!form.isEspresso && LocalExperienceMode.current.shows(ExpertFeature.RECIPE_CURVE_PREVIEW)) Preview(form)
 
       AntButton(
         text = stringResource(R.string.recipe_edit_save),
@@ -376,6 +386,17 @@ fun RecipeEditScreen(
     )
   }
 
+  pendingMethod?.let { pending ->
+    AntModal(
+      title = stringResource(R.string.recipe_format_title),
+      text = stringResource(if (pending.method == BrewMethod.ESPRESSO) R.string.recipe_format_to_espresso else R.string.recipe_format_to_filter),
+      confirmText = stringResource(R.string.recipe_format_confirm),
+      cancelText = stringResource(R.string.recipe_format_cancel),
+      onConfirm = viewModel::confirmMethod,
+      onDismiss = viewModel::cancelMethod,
+    )
+  }
+
   if (confirmDiscard) {
     AntModal(
       title = stringResource(R.string.recipe_edit_discard_title),
@@ -390,6 +411,49 @@ fun RecipeEditScreen(
       danger = true,
     )
   }
+}
+
+/** El formato de espresso en lugar de los pasos (SPEC-015): rendimiento y rango de tiempo del shot. */
+@Composable
+private fun EspressoFields(form: RecipeEditForm, errors: RecipeFormErrors, onChange: ((RecipeEditForm) -> RecipeEditForm) -> Unit) {
+  if (form.legacyEspresso) {
+    AntAlert(
+      message = stringResource(R.string.recipe_espresso_legacy_notice),
+      type = AntStatus.Warning,
+      modifier = Modifier.testTag("recipe_edit_legacy_notice"),
+    )
+  }
+  LabeledInput(
+    label = stringResource(R.string.recipe_yield),
+    value = form.yield,
+    onValueChange = { v -> onChange { it.copy(yield = v) } },
+    error = errors.yield,
+    keyboardType = KeyboardType.Decimal,
+    tag = "recipe_edit_yield",
+  )
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+    LabeledInput(
+      label = stringResource(R.string.recipe_shot_time_min),
+      value = form.shotTimeMin,
+      onValueChange = { v -> onChange { it.copy(shotTimeMin = v) } },
+      error = errors.shotTime,
+      keyboardType = KeyboardType.Number,
+      modifier = Modifier.weight(1f),
+      tag = "recipe_edit_shot_time_min",
+      showError = false,
+    )
+    LabeledInput(
+      label = stringResource(R.string.recipe_shot_time_max),
+      value = form.shotTimeMax,
+      onValueChange = { v -> onChange { it.copy(shotTimeMax = v) } },
+      error = errors.shotTime,
+      keyboardType = KeyboardType.Number,
+      modifier = Modifier.weight(1f),
+      tag = "recipe_edit_shot_time_max",
+      showError = false,
+    )
+  }
+  errors.shotTime?.let { ErrorText(it, "recipe_edit_shot_time_error") }
 }
 
 @Composable
@@ -623,13 +687,16 @@ private fun Totals(form: RecipeEditForm) {
   val ratio = form.ratio()
   val time = form.totalDurationMs()?.let(::formatClock)
   val timeDescription = time?.let { stringResource(R.string.recipe_total_time_description, it) }
-  // Cuatro cadenas completas (con y sin ratio, con y sin tiempo) para poder traducir el orden y el separador.
+  // Cadenas completas (con y sin ratio, con y sin tiempo) para poder traducir el orden y el separador; ver [recipeTotalsRes].
   @Composable
-  fun totals(timeText: String?): String = when {
-    ratio != null && timeText != null -> stringResource(R.string.recipe_edit_totals_time, formatGrams(water), formatRatioNumber(ratio), timeText)
-    ratio != null -> stringResource(R.string.recipe_edit_totals, formatGrams(water), formatRatioNumber(ratio))
-    timeText != null -> stringResource(R.string.recipe_edit_totals_water_time, formatGrams(water), timeText)
-    else -> stringResource(R.string.recipe_edit_totals_water, formatGrams(water))
+  fun totals(timeText: String?): String {
+    val res = recipeTotalsRes(form.isEspresso, ratio != null, timeText != null)
+    return when {
+      ratio != null && timeText != null -> stringResource(res, formatGrams(water), formatRatioNumber(ratio), timeText)
+      ratio != null -> stringResource(res, formatGrams(water), formatRatioNumber(ratio))
+      timeText != null -> stringResource(res, formatGrams(water), timeText)
+      else -> stringResource(res, formatGrams(water))
+    }
   }
   val text = totals(time)
   val description = totals(timeDescription)
@@ -697,5 +764,8 @@ private fun fieldErrorText(error: FieldError): String = stringResource(
     FieldError.STAGE_COUNT -> R.string.recipe_error_stage_count
     FieldError.NO_POUR -> R.string.recipe_error_no_pour
     FieldError.INSTRUCTION_TOO_LONG -> R.string.recipe_error_instruction_long
+    FieldError.YIELD_INVALID -> R.string.recipe_error_yield
+    FieldError.SHOT_TIME_INVALID -> R.string.recipe_error_shot_time
+    FieldError.ESPRESSO_DOSE_INVALID -> R.string.recipe_error_espresso_dose
   },
 )

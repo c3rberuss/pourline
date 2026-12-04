@@ -50,13 +50,14 @@ private val DevicesMaxHeight = 320.dp
 
 /**
  * La hoja "Conectar báscula": busca al abrirse y deja de buscar al cerrarse. Elegir un dispositivo llama a
- * [onDevice] y "Usar báscula simulada" a [onSimulated]; quien la use cierra la hoja en los dos casos.
+ * [onDevice] y "Usar báscula simulada" a [onSimulated]; quien la use cierra la hoja en los dos casos. Sin [onSimulated]
+ * (las builds de release) no se ofrece la báscula simulada.
  */
 @Composable
 fun ConnectionSheet(
   scanner: DeviceScanner,
   onDevice: (address: String, name: String) -> Unit,
-  onSimulated: () -> Unit,
+  onSimulated: (() -> Unit)?,
   onClose: () -> Unit,
 ) {
   val viewModel: ScanViewModel = viewModel { ScanViewModel(scanner) }
@@ -71,15 +72,17 @@ fun ConnectionSheet(
       onShowAllChange = viewModel::setShowAll,
       onDevice = onDevice,
     )
-    AntDivider()
-    AntButton(
-      text = stringResource(R.string.connect_simulated),
-      onClick = onSimulated,
-      modifier = Modifier.fillMaxWidth().testTag("connect_simulated"),
-      type = AntButtonType.Dashed,
-      size = AntSize.Large,
-      icon = AntIcons.Play,
-    )
+    if (onSimulated != null) {
+      AntDivider()
+      AntButton(
+        text = stringResource(R.string.connect_simulated),
+        onClick = onSimulated,
+        modifier = Modifier.fillMaxWidth().testTag("connect_simulated"),
+        type = AntButtonType.Dashed,
+        size = AntSize.Large,
+        icon = AntIcons.Play,
+      )
+    }
   }
 }
 

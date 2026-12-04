@@ -3,6 +3,7 @@ package dev.josueamaya.pourline.ui.session
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.GuideState
+import dev.josueamaya.pourline.brew.shotResult
 import dev.josueamaya.pourline.brew.TargetConfig
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.brew.TargetGuide
@@ -208,5 +209,35 @@ class SessionFormatTest {
         tMs += 100
       }
     }
+  }
+
+  @Test
+  fun `first drops are shown in whole seconds`() {
+    assertEquals("0 s", formatFirstDrops(0))
+    assertEquals("8 s", formatFirstDrops(8_000))
+    assertEquals("8 s", formatFirstDrops(8_999))
+    assertEquals("12 s", formatFirstDrops(12_400))
+  }
+
+  @Test
+  fun `the shot result text follows the range`() {
+    fun text(totalMs: Long, min: Int? = 25, max: Int? = 30) = shotResult(totalMs, min, max)?.textRes()
+    assertEquals(R.string.espresso_shot_in_range, text(27_000))
+    assertEquals(R.string.espresso_shot_in_range, text(25_000))
+    // El tiempo se compara en segundos enteros: 30,9 s sigue siendo 30 s.
+    assertEquals(R.string.espresso_shot_in_range, text(30_999))
+    assertEquals(R.string.espresso_shot_short, text(24_999))
+    assertEquals(R.string.espresso_shot_long, text(31_000))
+    assertNull(text(27_000, min = null, max = null))
+  }
+
+  @Test
+  fun `the preinfusion is a whole number of seconds from 0 to 60`() {
+    assertEquals(0, parsePreinfusion("0"))
+    assertEquals(60, parsePreinfusion(" 60 "))
+    assertNull(parsePreinfusion("61"))
+    assertNull(parsePreinfusion("-1"))
+    assertNull(parsePreinfusion("5.5"))
+    assertNull(parsePreinfusion(""))
   }
 }

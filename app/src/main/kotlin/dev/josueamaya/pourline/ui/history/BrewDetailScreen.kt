@@ -63,6 +63,8 @@ import dev.josueamaya.pourline.ui.components.AntTopBar
 import dev.josueamaya.pourline.ui.grinders.GrindSettingText
 import dev.josueamaya.pourline.ui.scale.BrewSummaryCard
 import dev.josueamaya.pourline.ui.scale.Chart
+import dev.josueamaya.pourline.ui.scale.EspressoChart
+import dev.josueamaya.pourline.ui.scale.EspressoOverlay
 import dev.josueamaya.pourline.ui.scale.FitBlock
 import dev.josueamaya.pourline.ui.scale.TargetChart
 import dev.josueamaya.pourline.ui.scale.fitView
@@ -91,7 +93,8 @@ fun BrewDetailScreen(
 
   val loaded = state as? BrewDetailState.Loaded
   val record = loaded?.record
-  val shareData = loaded?.let { detailShareData(it.record, it.coffee) }
+  // Un shot de espresso no se comparte como imagen (SPEC-015, D42).
+  val shareData = loaded?.takeIf { it.record.entity.method != BrewMethod.ESPRESSO }?.let { detailShareData(it.record, it.coffee) }
   Scaffold(
     containerColor = AntTheme.colors.bgLayout,
     topBar = {
@@ -181,7 +184,9 @@ private fun DetailContent(
   if (entity.simulated) {
     Row { AntTag(stringResource(R.string.history_row_simulated), color = AntTagColor.Primary) }
   }
-  if (entity.scaleless) {
+  if (entity.method == BrewMethod.ESPRESSO) {
+    EspressoBody(record, coffee, onOpenCoffee)
+  } else if (entity.scaleless) {
     // SPEC-007: sin muestras, ni estabilidad ni ajuste. Solo los datos y, en Experto con receta, la curva del plan.
     Row { AntTag(stringResource(R.string.history_row_scaleless), Modifier.testTag("brew_detail_scaleless"), color = AntTagColor.Primary) }
     val curve = record.target
@@ -196,6 +201,34 @@ private fun DetailContent(
   }
   DetailsCard(record, grinder)
   DetailButtons(record, onEdit, onDelete, onCompare, onSaveAsRecipe)
+}
+
+/**
+ * El cuerpo del detalle de un shot de espresso (SPEC-015): la gráfica con su objetivo congelado y las primeras gotas, en
+ * Experto y si hay muestras, y los datos del shot. Sin ajuste al objetivo ni estabilidad.
+ */
+@Composable
+private fun EspressoBody(record: BrewRecord, coffee: CoffeeEntity?, onOpenCoffee: (Long) -> Unit) {
+  val entity = record.entity
+  val mode = LocalExperienceMode.current
+  if (entity.scaleless) {
+    Row { AntTag(stringResource(R.string.history_row_scaleless), Modifier.testTag("brew_detail_scaleless"), color = AntTagColor.Primary) }
+  } else if (mode.shows(ExpertFeature.ESPRESSO_CHART)) {
+    if (record.curveError) {
+      AntAlert(message = stringResource(R.string.brew_detail_curve_error), type = AntStatus.Error)
+    } else {
+      val overlay = EspressoOverlay(
+        yieldG = entity.targetYieldG,
+        timeMinMs = entity.targetTimeMinS?.let { it * 1_000L },
+        timeMaxMs = entity.targetTimeMaxS?.let { it * 1_000L },
+        firstDropMs = entity.firstDropMs.takeIf { mode.shows(ExpertFeature.ESPRESSO_FIRST_DROP) },
+      )
+      AntCard(Modifier.fillMaxWidth().tourAnchor("brew_detail_chart").testTag("brew_detail_chart"), title = stringResource(R.string.espresso_chart_title)) {
+        EspressoChart(record.samples, entity.unit, overlay)
+      }
+    }
+  }
+  EspressoFactsCard(record, coffee, onOpenCoffee, mode)
 }
 
 /** El cuerpo del detalle de una preparación con báscula: gráfica, resumen, ajuste y cata en Experto; los datos en Básico. */
@@ -253,7 +286,8 @@ private fun DetailButtons(
   }
   // Una preparación sin báscula no se compara ni se guarda como receta (SPEC-007 §3.6).
   val compare = mode.shows(ExpertFeature.BREW_COMPARE) && !record.entity.scaleless
-  val saveRecipe = mode.shows(ExpertFeature.BREW_SAVE_AS_RECIPE) && !record.entity.scaleless
+  // Un shot de espresso tampoco se guarda como receta (SPEC-015, D34).
+  val saveRecipe = mode.shows(ExpertFeature.BREW_SAVE_AS_RECIPE) && !record.entity.scaleless && record.entity.method != BrewMethod.ESPRESSO
   if (compare || saveRecipe) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
       if (compare) {

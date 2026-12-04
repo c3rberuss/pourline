@@ -27,6 +27,27 @@ internal fun recipeSummary(doseG: Double, totalWaterG: Double, stageCount: Int, 
 )
 
 /**
+ * La línea de totales del editor de recetas (D55). Un espresso habla de rendimiento, con ratio o sin él, y no tiene
+ * tiempo total; un filtrado usa las cuatro de siempre (con y sin ratio, con y sin tiempo) para poder traducir el orden y
+ * el separador.
+ */
+@StringRes
+internal fun recipeTotalsRes(espresso: Boolean, ratio: Boolean, time: Boolean): Int = when {
+  espresso -> if (ratio) R.string.recipe_edit_totals_espresso else R.string.recipe_edit_totals_yield
+  ratio && time -> R.string.recipe_edit_totals_time
+  ratio -> R.string.recipe_edit_totals
+  time -> R.string.recipe_edit_totals_water_time
+  else -> R.string.recipe_edit_totals_water
+}
+
+/** "18 g → 36 g · 25–30 s": un espresso muestra la dosis, el rendimiento y, si lo tiene, el rango de tiempo del shot. */
+@Composable
+internal fun espressoRecipeSummary(doseG: Double, yieldG: Double, minS: Int?, maxS: Int?): String {
+  val amounts = stringResource(R.string.recipe_summary_espresso, formatGrams(doseG), formatGrams(yieldG))
+  return if (minS != null && maxS != null) "$amounts · ${stringResource(R.string.espresso_time_range, minS, maxS)}" else amounts
+}
+
+/**
  * Los textos de lo recortado, siempre en el orden notas, instrucciones y nombres. Con [partialInstructions] (se quitaron
  * algunas instrucciones, no todas), las instrucciones son "las instrucciones de algunos pasos" (enmienda 1 de SPEC-009).
  */

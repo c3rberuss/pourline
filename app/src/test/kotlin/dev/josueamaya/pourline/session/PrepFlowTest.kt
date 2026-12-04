@@ -376,4 +376,37 @@ class PrepFlowTest {
     flow.forgetDose()
     assertNull(flow.state.doseG)
   }
+
+  // --- Espresso (SPEC-015) ---
+
+  @Test
+  fun `the espresso prep arms right after the tare`() {
+    assertTrue(flow.startEspresso().isEmpty())
+    assertEquals(PrepStep.TARE, step())
+    assertTrue(flow.state.espresso)
+    assertEquals(listOf(PrepEffect.Arm), flow.onTared(now))
+    assertEquals(PrepStep.POUR, step())
+  }
+
+  @Test
+  fun `skipping the espresso tare also arms`() {
+    flow.startEspresso()
+    assertEquals(listOf(PrepEffect.Arm), flow.skip())
+    assertEquals(PrepStep.POUR, step())
+  }
+
+  @Test
+  fun `the espresso prep never asks for the dose`() {
+    flow.startEspresso()
+    assertEquals(listOf(PrepEffect.SendTare), flow.tare(now))
+    val effects = hold(0.0, 1_500)
+    assertEquals(listOf(PrepEffect.Arm), effects)
+    assertEquals(PrepStep.POUR, step())
+    // Tras una desconexión vuelve a la tara, sigue siendo de espresso y tampoco pide la dosis.
+    flow.onDisconnected()
+    flow.onReconnected()
+    assertEquals(PrepStep.TARE, step())
+    assertTrue(flow.state.espresso)
+    assertEquals(listOf(PrepEffect.Arm), flow.onTared(now))
+  }
 }

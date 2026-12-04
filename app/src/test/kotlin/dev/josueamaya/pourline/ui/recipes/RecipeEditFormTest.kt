@@ -1,5 +1,6 @@
 package dev.josueamaya.pourline.ui.recipes
 
+import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.grinder.GrindChoice
 import dev.josueamaya.pourline.grinder.GrindSetting
 import dev.josueamaya.pourline.history.BrewMethod
@@ -543,5 +544,146 @@ class RecipeEditFormTest {
     assertEquals("", form.stages[1].water)
     assertEquals("Pon la tapa", form.stages[1].instruction)
     assertEquals(recipe, form.toRecipe())
+  }
+
+  // --- Espresso (SPEC-015) ---
+
+  private fun espressoForm() = RecipeEditForm(
+    name = "Espresso 1:2",
+    method = BrewMethod.ESPRESSO,
+    dose = "18",
+    yield = "36",
+    shotTimeMin = "25",
+    shotTimeMax = "30",
+  )
+
+  @Test
+  fun `an espresso form builds a recipe without stages`() {
+    val form = espressoForm()
+    assertTrue(form.isValid)
+    val recipe = form.toRecipe()!!
+    assertTrue(recipe.stages.isEmpty())
+    assertEquals(36.0, recipe.yieldG!!, 0.0)
+    assertEquals(25, recipe.shotTimeMinS)
+    assertEquals(30, recipe.shotTimeMaxS)
+    assertEquals(36.0, recipe.totalWaterG, 0.0)
+    // Los datos del formulario de filtrado no cuentan: el paso por defecto no genera errores ni pasos.
+    assertEquals(36.0, form.totalWaterG()!!, 0.0)
+    assertEquals(2.0, form.ratio()!!, 1e-9)
+    assertNull(form.totalDurationMs())
+    // Sin rango de tiempo también vale.
+    val noTimes = form.copy(shotTimeMin = "", shotTimeMax = "").toRecipe()!!
+    assertNull(noTimes.shotTimeMinS)
+    assertNull(noTimes.shotTimeMaxS)
+    // Y vuelve a abrirse igual.
+    assertEquals(form, RecipeEditForm.from(recipe).copy(stages = form.stages))
+  }
+
+  @Test
+  fun `switching to espresso with stages loses data`() {
+    val form = filled()
+    assertTrue(form.losesDataSwitchingTo(BrewMethod.ESPRESSO))
+    val switched = form.withMethod(BrewMethod.ESPRESSO)
+    assertTrue(switched.isEspresso)
+    assertEquals(DEFAULT_STAGES, switched.stages)
+    // Dentro del mismo formato no se pierde nada.
+    assertFalse(form.losesDataSwitchingTo(BrewMethod.CHEMEX))
+    assertFalse(form.losesDataSwitchingTo(null))
+    assertEquals(BrewMethod.CHEMEX, form.withMethod(BrewMethod.CHEMEX).method)
+    assertEquals(form.stages, form.withMethod(BrewMethod.CHEMEX).stages)
+  }
+
+  @Test
+  fun `switching to espresso with the default stage does not`() {
+    val form = RecipeEditForm(name = "x", method = BrewMethod.V60)
+    assertFalse(form.losesDataSwitchingTo(BrewMethod.ESPRESSO))
+    assertFalse(RecipeEditForm().losesDataSwitchingTo(BrewMethod.ESPRESSO))
+    assertTrue(form.withMethod(BrewMethod.ESPRESSO).isEspresso)
+  }
+
+  @Test
+  fun `switching back to filter clears yield and times`() {
+    val form = espressoForm()
+    assertTrue(form.losesDataSwitchingTo(BrewMethod.V60))
+    val switched = form.withMethod(BrewMethod.V60)
+    assertEquals("", switched.yield)
+    assertEquals("", switched.shotTimeMin)
+    assertEquals("", switched.shotTimeMax)
+    assertFalse(switched.isEspresso)
+    // Sin nada escrito no se pierde nada.
+    assertFalse(RecipeEditForm(method = BrewMethod.ESPRESSO).losesDataSwitchingTo(BrewMethod.V60))
+    // A "sin método" también es el formato de filtrado.
+    assertTrue(form.losesDataSwitchingTo(null))
+    assertFalse(form.withMethod(null).isEspresso)
+  }
+
+  @Test
+  fun `a legacy espresso recipe opens with its last pour as yield and no stages`() {
+    val legacy = v60Classic().copy(method = BrewMethod.ESPRESSO)
+    val form = RecipeEditForm.from(legacy)
+
+    assertTrue(form.isEspresso)
+    assertTrue(form.legacyEspresso)
+    assertEquals(legacy.totalWaterG, form.totalWaterG()!!, 0.0)
+    assertEquals("", form.shotTimeMin)
+    // Sin pasos al construir la receta; con 250 g de rendimiento el formulario aún no vale (tope 150 g) y marca el campo.
+    assertEquals(FieldError.YIELD_INVALID, form.errors().yield)
+    val fixed = form.copy(yield = "36", dose = "18").toRecipe()!!
+    assertTrue(fixed.stages.isEmpty())
+    assertEquals(36.0, fixed.yieldG!!, 0.0)
+    // Una receta de espresso nueva no es heredada.
+    assertFalse(RecipeEditForm.from(fixed).legacyEspresso)
+    // Cambiar a filtrado quita el aviso.
+    assertFalse(form.withMethod(BrewMethod.V60).legacyEspresso)
+  }
+
+  @Test
+  fun `espresso field errors map to their fields`() {
+    val ok = espressoForm()
+    assertFalse(ok.errors().any)
+
+    assertEquals(FieldError.YIELD_INVALID, ok.copy(yield = "").errors().yield)
+    assertEquals(FieldError.YIELD_INVALID, ok.copy(yield = "4,9").errors().yield)
+    assertEquals(FieldError.YIELD_INVALID, ok.copy(yield = "151").errors().yield)
+    assertEquals(FieldError.YIELD_INVALID, ok.copy(yield = "abc").errors().yield)
+    assertNull(ok.copy(yield = "5").errors().yield)
+    assertNull(ok.copy(yield = "150").errors().yield)
+
+    // Los dos tiempos o ninguno; de 5 a 120 s y mín <= máx.
+    for (times in listOf("25" to "", "" to "30", "30" to "25", "4" to "30", "25" to "121", "abc" to "abc", "abc" to "", "2.5" to "30")) {
+      assertEquals(times.toString(), FieldError.SHOT_TIME_INVALID, ok.copy(shotTimeMin = times.first, shotTimeMax = times.second).errors().shotTime)
+    }
+    assertNull(ok.copy(shotTimeMin = "5", shotTimeMax = "120").errors().shotTime)
+    assertNull(ok.copy(shotTimeMin = "30", shotTimeMax = "30").errors().shotTime)
+
+    // La dosis tiene su propio rango y su propio error.
+    assertEquals(FieldError.ESPRESSO_DOSE_INVALID, ok.copy(dose = "31").errors().dose)
+    assertEquals(FieldError.ESPRESSO_DOSE_INVALID, ok.copy(dose = "4").errors().dose)
+    assertNull(ok.copy(dose = "30").errors().dose)
+    assertEquals(FieldError.DOSE_INVALID, ok.copy(method = BrewMethod.V60, dose = "0").errors().dose)
+
+    // Los errores de espresso no aparecen en un filtrado aunque queden textos.
+    val filter = filled().copy(yield = "abc", shotTimeMin = "abc")
+    assertNull(filter.errors().yield)
+    assertNull(filter.errors().shotTime)
+    assertTrue(filter.isValid)
+    assertNull(filter.toRecipe()!!.yieldG)
+    assertNull(filter.toRecipe()!!.shotTimeMinS)
+  }
+
+  @Test
+  fun `the totals line says yield in an espresso`() {
+    // Un espresso habla de rendimiento, con o sin ratio, y no tiene tiempo total.
+    assertEquals(R.string.recipe_edit_totals_espresso, recipeTotalsRes(espresso = true, ratio = true, time = false))
+    assertEquals(R.string.recipe_edit_totals_yield, recipeTotalsRes(espresso = true, ratio = false, time = false))
+    val form = RecipeEditForm.from(v60Classic()).withMethod(BrewMethod.ESPRESSO).copy(dose = "18", yield = "36")
+    assertEquals(36.0, form.totalWaterG()!!, 1e-9)
+    assertEquals(2.0, form.ratio()!!, 1e-9)
+    assertNull(form.totalDurationMs())
+    // Las cuatro del filtrado no cambian.
+    assertEquals(R.string.recipe_edit_totals_time, recipeTotalsRes(espresso = false, ratio = true, time = true))
+    assertEquals(R.string.recipe_edit_totals, recipeTotalsRes(espresso = false, ratio = true, time = false))
+    assertEquals(R.string.recipe_edit_totals_water_time, recipeTotalsRes(espresso = false, ratio = false, time = true))
+    assertEquals(R.string.recipe_edit_totals_water, recipeTotalsRes(espresso = false, ratio = false, time = false))
   }
 }

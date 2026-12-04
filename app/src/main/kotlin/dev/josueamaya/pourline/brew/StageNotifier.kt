@@ -10,6 +10,9 @@ interface StageNotifier {
   /** Un segundo de la cuenta atrás hacia el siguiente paso ([remainingS] = 5..1); al llegar a 0 suena [stageStarted]. */
   fun nextStepTick(remainingS: Int) = Unit
 
+  /** El rendimiento de un espresso llegó a `objetivo − N` (SPEC-015): suena como el cambio de paso. */
+  fun yieldAlert() = Unit
+
   /** Libera los recursos nativos. Se llama desde `ScaleViewModel.onCleared()`. */
   fun release()
 }

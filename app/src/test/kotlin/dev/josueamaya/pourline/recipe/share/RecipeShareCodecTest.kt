@@ -695,4 +695,39 @@ class RecipeShareCodecTest {
 
   /** El primer `uvar` de un payload: sus `flags`. */
   private fun firstUvar(bytes: ByteArray): Long = ByteReader(bytes).uvar()
+
+  @Test
+  fun `an espresso recipe is not encoded`() {
+    val espresso = Recipe(
+      name = "Espresso",
+      method = BrewMethod.ESPRESSO,
+      doseG = 18.0,
+      stages = emptyList(),
+      yieldG = 36.0,
+      shotTimeMinS = 25,
+      shotTimeMaxS = 30,
+    )
+
+    assertEquals(EncodeResult.Invalid, RecipeShareCodec.encodeResult(espresso, null))
+    assertNull(RecipeShareCodec.encode(espresso, null))
+  }
+
+  @Test
+  fun `a QR with the espresso method and stages is invalid`() {
+    // Receta antigua con método Espresso (código 6) y un vertido: no pasa `RecipeValidator`.
+    val payload = write {
+      uvar(ShareFormat.F_METHOD.toLong())
+      str("Espresso")
+      uvar(150)
+      uvar(6)
+      uvar(1)
+      uvar(0)
+      uvar(0)
+      uvar(10)
+      uvar(400)
+    }
+
+    assertEquals(DecodeResult.Invalid, decodePayload(payload))
+    assertEquals(DecodeResult.Invalid, RecipeShareCodec.decode(uriOf(payload)))
+  }
 }

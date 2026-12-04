@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -116,6 +117,7 @@ import dev.josueamaya.pourline.ui.theme.AntTheme
 import dev.josueamaya.pourline.ui.tour.TourHost
 import dev.josueamaya.pourline.ui.tour.tourAnchor
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 private const val PREP_STEPS = 4
 internal val MaxDial = 260.dp
@@ -164,6 +166,10 @@ fun SessionScreen(
     }
   }
   KeepScreenOn()
+  // Un shot de espresso cancelado sin guardar cierra la sesión: Preparar avisa si fue por falta de gotas (D25).
+  LaunchedEffect(ui.cancelledShot) {
+    if (ui.cancelledShot != null) onDone()
+  }
 
   val phase = ui.brew.phase
   val countingDown = ui.countdownS != null
@@ -209,20 +215,36 @@ fun SessionScreen(
             val saved = ui.savedBrew as? SavedBrew.Saved
             val record by remember(saved?.id) { saved?.let { brews.observe(it.id) } ?: flowOf(null) }
               .collectAsStateWithLifecycle(null)
-            val shareData = summaryShareData(ui, phase.summary, record?.entity?.rating, record?.entity?.notes, record?.entity)
-            SessionSummary(
-              ui = ui,
-              summary = phase.summary,
-              record = record,
-              mode = mode,
-              onAddDetails = onAddDetails,
-              onShare = { launcher.share(ShareTarget.Summary, ShareContent.Brew(shareData)) },
-              onDone = {
-                session.endSession()
-                onDone()
-              },
-            )
+            val done = {
+              session.endSession()
+              onDone()
+            }
+            if (ui.espresso != null) {
+              // Un espresso tiene su propio resumen, sin compartir (D40).
+              val scope = rememberCoroutineScope()
+              EspressoSummary(
+                ui = ui,
+                summary = phase.summary,
+                mode = mode,
+                onAddDetails = onAddDetails,
+                onSave = { preinfusionS -> saved?.let { scope.launch { brews.updatePreinfusion(it.id, preinfusionS) } } },
+                onDone = done,
+              )
+            } else {
+              val shareData = summaryShareData(ui, phase.summary, record?.entity?.rating, record?.entity?.notes, record?.entity)
+              SessionSummary(
+                ui = ui,
+                summary = phase.summary,
+                record = record,
+                mode = mode,
+                onAddDetails = onAddDetails,
+                onShare = { launcher.share(ShareTarget.Summary, ShareContent.Brew(shareData)) },
+                onDone = done,
+              )
+            }
           }
+          // La sesión de espresso tiene sus propios paneles (D37).
+          ui.espresso != null -> EspressoPanel(ui, phase, mode, session)
           phase is BrewPhase.Active && ui.scaleless -> ScalelessActivePanel(ui, onFinish = session::finishBrew)
           phase is BrewPhase.Active -> ActivePanel(ui, mode, onFinish = session::finishBrew)
           phase is BrewPhase.Armed && ui.scaleless -> ScalelessReadyPanel(ui, onStart = session::scalelessStartTimer)
@@ -280,7 +302,7 @@ fun SessionScreen(
       onRestart = session::restartPrep,
       simulation = if (ui.isSimulated && !ui.scaleless) {
         SimulationActions(
-          hasTarget = ui.target != null,
+          hasTarget = ui.target != null && ui.espresso == null,
           onAdd = session::simulateAdd,
           onPour = session::simulatePour,
           onFollow = session::simulateTargetPour,
@@ -290,6 +312,16 @@ fun SessionScreen(
       },
       onClose = { optionsOpen = false },
     )
+  }
+}
+
+/** El panel de una sesión de espresso según su fase. El resumen lo muestra [SessionScreen]. */
+@Composable
+private fun EspressoPanel(ui: ScaleUiState, phase: BrewPhase, mode: ExperienceMode, session: ScaleSessionManager) {
+  when {
+    phase is BrewPhase.Active -> EspressoActivePanel(ui, mode, onFinish = session::finishBrew)
+    ui.prep?.step == PrepStep.POUR -> EspressoReadyPanel(ui, onStart = session::startShot)
+    else -> EspressoPrepPanel(ui, onTare = session::prepTare, onSkip = session::prepSkip)
   }
 }
 

@@ -71,7 +71,8 @@ fun BrewCompareScreen(viewModel: BrewCompareViewModel, onBack: () -> Unit, share
   val snackbar = remember { SnackbarHostState() }
   val launcher = rememberShareLauncher(shareSender ?: rememberShareSender(), snackbar)
   val loaded = state as? BrewCompareState.Loaded
-  val shareData = loaded?.let { compareShareData(it) }
+  // La comparación de dos espressos no se comparte como imagen (SPEC-015, D56): la tarjeta es de filtrado.
+  val shareData = loaded?.takeIf { !bothEspresso(it.a, it.b) }?.let { compareShareData(it) }
 
   Scaffold(
     containerColor = AntTheme.colors.bgLayout,
@@ -149,13 +150,18 @@ private fun CompareContent(a: BrewRecord, b: BrewRecord) {
   }
   if (series.isNotEmpty()) {
     val xMaxMs = maxOf(a.summary.totalTimeMs, b.summary.totalTimeMs)
+    // Dos espressos se leen con los ejes y el rendimiento de un espresso (D41 y D56).
+    val espresso = bothEspresso(a, b)
     val waterLabel = unit.symbol
     val flowLabel = stringResource(R.string.scale_flow_value, unit.symbol)
-    AntCard(Modifier.fillMaxWidth().tourAnchor("compare_chart_water"), title = stringResource(R.string.compare_water_title)) {
+    val waterTitle = stringResource(if (espresso) R.string.compare_yield_title else R.string.compare_water_title)
+    val waterDescription = stringResource(if (espresso) R.string.compare_yield_description else R.string.compare_water_description, waterLabel)
+    AntCard(Modifier.fillMaxWidth().tourAnchor("compare_chart_water"), title = waterTitle) {
       CompareChart(
         series, CompareKind.WATER, unit, xMaxMs, waterLabel,
-        description = stringResource(R.string.compare_water_description, waterLabel),
+        description = waterDescription,
         modifier = Modifier.testTag("compare_chart_water"),
+        espresso = espresso,
       )
     }
     AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.compare_flow_title)) {
@@ -163,6 +169,7 @@ private fun CompareContent(a: BrewRecord, b: BrewRecord) {
         series, CompareKind.FLOW, unit, xMaxMs, flowLabel,
         description = stringResource(R.string.compare_flow_description, flowLabel),
         modifier = Modifier.testTag("compare_chart_flow"),
+        espresso = espresso,
       )
     }
   }
@@ -229,6 +236,7 @@ private fun Cell(text: String?, modifier: Modifier, header: Boolean = false, sec
 private fun CompareMetric.labelRes(): Int = when (this) {
   CompareMetric.TOTAL_TIME -> R.string.brew_summary_total_time
   CompareMetric.TOTAL_WATER -> R.string.brew_summary_total_water
+  CompareMetric.YIELD -> R.string.espresso_yield
   CompareMetric.DOSE -> R.string.scale_dose
   CompareMetric.RATIO -> R.string.scale_ratio
   CompareMetric.AVG_FLOW -> R.string.brew_summary_avg_flow
@@ -242,7 +250,7 @@ internal fun formatValue(metric: CompareMetric, value: Double?, unit: WeightUnit
   if (value == null) return stringResource(R.string.compare_none)
   return when (metric) {
     CompareMetric.TOTAL_TIME -> formatDuration(value.toLong())
-    CompareMetric.TOTAL_WATER, CompareMetric.DOSE -> "${formatNumber(value, unit)} ${unit.symbol}"
+    CompareMetric.TOTAL_WATER, CompareMetric.YIELD, CompareMetric.DOSE -> "${formatNumber(value, unit)} ${unit.symbol}"
     CompareMetric.RATIO -> stringResource(R.string.scale_ratio_value, value)
     CompareMetric.AVG_FLOW, CompareMetric.MAX_FLOW -> "${formatNumber(value, unit)} ${stringResource(R.string.scale_flow_value, unit.symbol)}"
     CompareMetric.STABILITY, CompareMetric.POURS -> value.roundToInt().toString()
@@ -256,7 +264,7 @@ internal fun formatDiff(metric: CompareMetric, diff: Double?, unit: WeightUnit):
   val magnitude = abs(diff)
   val body = when (metric) {
     CompareMetric.TOTAL_TIME -> formatDuration(magnitude.toLong())
-    CompareMetric.TOTAL_WATER, CompareMetric.DOSE -> "${formatNumber(magnitude, unit)} ${unit.symbol}"
+    CompareMetric.TOTAL_WATER, CompareMetric.YIELD, CompareMetric.DOSE -> "${formatNumber(magnitude, unit)} ${unit.symbol}"
     CompareMetric.RATIO -> String.format(Locale.getDefault(), "%.1f", magnitude)
     CompareMetric.AVG_FLOW, CompareMetric.MAX_FLOW -> "${formatNumber(magnitude, unit)} ${stringResource(R.string.scale_flow_value, unit.symbol)}"
     CompareMetric.STABILITY, CompareMetric.POURS -> magnitude.roundToInt().toString()

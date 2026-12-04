@@ -80,7 +80,16 @@ class BrewEditViewModel(
       val linked = entity.coffeeId?.let { coffees.get(it) }
       val choice = choiceOf(entity, linked)
       val loaded = BrewEditForm.from(
-        BrewDetails(entity.name, null, entity.method, entity.methodOther, entity.toGrindSetting(), entity.waterTempC, entity.notes, entity.rating),
+        BrewDetails(
+          name = entity.name,
+          method = entity.method,
+          methodOther = entity.methodOther,
+          grind = entity.toGrindSetting(),
+          waterTempC = entity.waterTempC,
+          notes = entity.notes,
+          rating = entity.rating,
+          preinfusionS = entity.preinfusionS,
+        ),
         choice,
         amounts = if (entity.scaleless) PlannedAmounts(entity.doseG, entity.totalWaterG) else null,
       )

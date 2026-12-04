@@ -8,9 +8,9 @@ import dev.josueamaya.pourline.ui.tour.Tours
 /**
  * El recorrido que toca a la sesión según su estado (D27): el resumen al terminar, el de la sesión sin báscula cuando
  * está lista y el de los pasos previos con báscula. Sin ninguno de ellos (durante el vertido, o una sesión restaurada
- * sin preparación), `null`.
+ * sin preparación), `null`. Un espresso no tiene recorrido: sus paneles no tienen las anclas (SPEC-015, D42).
  */
-internal fun sessionTour(ui: ScaleUiState): Tour? = when (ui.brew.phase) {
+internal fun sessionTour(ui: ScaleUiState): Tour? = if (ui.espresso != null) null else when (ui.brew.phase) {
   is BrewPhase.Finished -> Tours.summary
   BrewPhase.Armed -> when {
     ui.scaleless -> Tours.sessionScaleless

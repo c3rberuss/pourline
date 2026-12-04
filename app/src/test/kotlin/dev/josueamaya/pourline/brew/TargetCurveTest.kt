@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import dev.josueamaya.pourline.history.BrewMethod
+import dev.josueamaya.pourline.recipe.Recipe
 
 class TargetCurveTest {
 
@@ -214,5 +216,27 @@ class TargetCurveTest {
     assertEquals(40.0 * 16.4 / 15, scaled.stages[0].targetWaterG, 1e-9)
     assertEquals(curve.waterAt(55_000) * 16.4 / 15, scaled.waterAt(55_000), 1e-9)
     assertEquals(curve, curve.scaled(1.0))
+  }
+
+  @Test
+  fun `a recipe without stages gives a one stage curve at its yield`() {
+    val recipe = Recipe(name = "Espresso", method = BrewMethod.ESPRESSO, doseG = 18.0, stages = emptyList(), yieldG = 36.0)
+
+    val curve = TargetCurve.fromRecipe(recipe)
+
+    assertEquals(36.0, curve.finalWaterG, 0.0)
+    assertEquals(1, curve.stages.size)
+    assertEquals(36.0, curve.stages.single().targetWaterG, 0.0)
+    assertEquals(0L, curve.endMs)
+    assertEquals(36.0, curve.waterAt(10_000), 0.0)
+  }
+
+  @Test
+  fun `the espresso curve scales its yield`() {
+    val curve = TargetCurve.espresso(36.0).scaled(20.0 / 18.0)
+
+    assertEquals(40.0, curve.finalWaterG, 1e-9)
+    assertEquals(40.0, curve.stages.single().targetWaterG, 1e-9)
+    assertEquals(40.0, curve.points.single().waterG, 1e-9)
   }
 }

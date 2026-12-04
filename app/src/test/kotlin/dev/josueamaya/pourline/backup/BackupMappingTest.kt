@@ -1,5 +1,6 @@
 package dev.josueamaya.pourline.backup
 
+import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.coffee.CoffeeProcess
 import dev.josueamaya.pourline.grinder.GrindLevel
 import dev.josueamaya.pourline.history.BrewMethod
@@ -60,12 +61,12 @@ class BackupMappingTest {
     val original = fullRows()
     val back = decode(encode(original)).toRows()
     assertEquals(original.brews.map { it.id }, back.brews.map { it.id })
-    assertEquals(listOf<Long?>(1, null, null), back.brews.map { it.coffeeId })
-    assertEquals(listOf<Long?>(1, null, null), back.brews.map { it.grinderId })
-    assertEquals(listOf<Long?>(1, null, 99), back.brews.map { it.referenceId })
-    assertEquals(listOf(1L, 2L, 3L), back.brewCurves.map { it.brewId })
+    assertEquals(listOf<Long?>(1, null, null, null), back.brews.map { it.coffeeId })
+    assertEquals(listOf<Long?>(1, null, null, null), back.brews.map { it.grinderId })
+    assertEquals(listOf<Long?>(1, null, 99, 3), back.brews.map { it.referenceId })
+    assertEquals(listOf(1L, 2L, 3L, 4L), back.brewCurves.map { it.brewId })
     assertEquals(listOf(1L, 1L, 1L, 1L, 2L), back.recipeStages.map { it.recipeId })
-    assertEquals(listOf<Long?>(1, null), back.recipes.map { it.grinderId })
+    assertEquals(listOf<Long?>(1, null, null), back.recipes.map { it.grinderId })
     assertNull(back.coffees[1].photo1)
     assertEquals(PHOTO_C, back.coffees[1].photo2)
     assertNull(back.brews[1].stabilityLevel)
@@ -169,7 +170,7 @@ class BackupMappingTest {
     val snapshot = fullSettings()
     val text = BackupJson.encodeToString(SettingsDto.serializer(), snapshot.toDto())
     val json = BackupJson.parseToJsonElement(text).jsonObject
-    assertEquals(18, json.size)
+    assertEquals(19, json.size)
     assertEquals("15.3", json.getValue("default_dose_g").jsonPrimitive.content)
     assertEquals("true", json.getValue("onboarding_done").jsonPrimitive.content)
     assertFalse(json.containsKey("tour_seen"))
@@ -195,8 +196,8 @@ class BackupMappingTest {
     assertEquals("v60_basica", back.recipes[1].catalogKey)
     assertNull(back.recipes[0].author)
     assertNull(back.recipes[0].catalogKey)
-    assertEquals(listOf<String?>(null, "v60_basica", null), back.brews.map { it.referenceKey })
-    assertEquals(listOf<Long?>(1, null, 99), back.brews.map { it.referenceId })
+    assertEquals(listOf<String?>(null, "v60_basica", null, null), back.brews.map { it.referenceKey })
+    assertEquals(listOf<Long?>(1, null, 99, 3), back.brews.map { it.referenceId })
   }
 
   @Test
@@ -211,7 +212,39 @@ class BackupMappingTest {
   fun `counts follow the manifest rules`() {
     val rows = fullRows()
     val counts = rows.counts(presentPhotos = 3)
-    assertEquals(BackupCounts(coffees = 2, grinders = 1, grindCalibrations = 2, recipes = 2, brews = 3, photos = 3), counts)
+    assertEquals(BackupCounts(coffees = 2, grinders = 1, grindCalibrations = 2, recipes = 3, brews = 4, photos = 3), counts)
     assertEquals(ReferenceType.RECIPE, rows.brews[0].referenceType)
+  }
+
+  @Test
+  fun `espresso brews and recipes round trip with every new field`() {
+    val original = fullRows()
+    val back = decode(encode(original)).toRows()
+
+    val shot = back.brews.single { it.method == BrewMethod.ESPRESSO }
+    assertEquals(6_500L, shot.firstDropMs)
+    assertEquals(8, shot.preinfusionS)
+    assertEquals(36.5, shot.targetYieldG!!, 0.0)
+    assertEquals(25, shot.targetTimeMinS)
+    assertEquals(30, shot.targetTimeMaxS)
+    assertEquals(FinishReason.FLOW_STOPPED, shot.finishReason)
+    val recipe = back.recipes.single { it.method == BrewMethod.ESPRESSO }
+    assertEquals(36.5, recipe.yieldG!!, 0.0)
+    assertEquals(25, recipe.shotTimeMinS)
+    assertEquals(30, recipe.shotTimeMaxS)
+    assertRowsEqual(original, back)
+    // Los filtrados no llevan nada de espresso.
+    assertEquals(listOf<Long?>(null, null, null, 6_500L), back.brews.map { it.firstDropMs })
+    assertEquals(listOf<Double?>(null, null), back.recipes.filter { it.method != BrewMethod.ESPRESSO }.map { it.yieldG })
+  }
+
+  @Test
+  fun `the espresso alert setting round trips`() {
+    val snapshot = fullSettings().copy(espressoAlertOffsetG = 3.5f)
+    val text = BackupJson.encodeToString(SettingsDto.serializer(), snapshot.toDto())
+
+    assertEquals("3.5", BackupJson.parseToJsonElement(text).jsonObject.getValue("espresso_alert_offset_g").jsonPrimitive.content)
+    assertEquals(snapshot, BackupJson.decodeFromString(SettingsDto.serializer(), text).toSnapshot())
+    assertNull(BackupJson.decodeFromString(SettingsDto.serializer(), "{}").toSnapshot().espressoAlertOffsetG)
   }
 }

@@ -192,7 +192,7 @@ class BackupArchiveTest {
 
   @Test
   fun `a format 1 backup without the new fields is read with nulls`() {
-    val newKeys = setOf("author", "sourceUrl", "catalogKey", "referenceKey")
+    val newKeys = setOf("author", "sourceUrl", "catalogKey", "referenceKey") + ESPRESSO_KEYS
     fun dropNewKeys(element: JsonElement): JsonElement = when (element) {
       is JsonObject -> JsonObject(element.filterKeys { it !in newKeys }.mapValues { dropNewKeys(it.value) })
       is JsonArray -> JsonArray(element.map(::dropNewKeys))
@@ -200,15 +200,52 @@ class BackupArchiveTest {
     }
     val data = BackupJson.parseToJsonElement(String(json(fullRows().toDto()))).let(::dropNewKeys).toString().toByteArray()
     val settings = String(json(fullSettings().toDto())).let { text ->
-      BackupJson.parseToJsonElement(text).jsonObject.filterKeys { it != "target_ref_key" }.let(::JsonObject).toString()
+      BackupJson.parseToJsonElement(text).jsonObject.filterKeys { it != "target_ref_key" && it != "espresso_alert_offset_g" }.let(::JsonObject).toString()
     }.toByteArray()
     val archive = read(zipOf(*standard(manifest = json(manifest(formatVersion = 1)), data = data, settings = settings)))
 
     val rows = archive.data.toRows()
-    assertEquals(listOf<String?>(null, null), rows.recipes.map { it.catalogKey })
-    assertEquals(listOf<String?>(null, null), rows.recipes.map { it.author })
-    assertEquals(listOf<String?>(null, null, null), rows.brews.map { it.referenceKey })
+    assertEquals(listOf<String?>(null, null, null), rows.recipes.map { it.catalogKey })
+    assertEquals(listOf<String?>(null, null, null), rows.recipes.map { it.author })
+    assertEquals(listOf<String?>(null, null, null, null), rows.brews.map { it.referenceKey })
     assertNull(archive.settings.toSnapshot().targetRefKey)
+  }
+
+  @Test
+  fun `a format 2 archive imports with the espresso fields empty`() {
+    fun dropEspressoKeys(element: JsonElement): JsonElement = when (element) {
+      is JsonObject -> JsonObject(element.filterKeys { it !in ESPRESSO_KEYS }.mapValues { dropEspressoKeys(it.value) })
+      is JsonArray -> JsonArray(element.map(::dropEspressoKeys))
+      else -> element
+    }
+    val data = BackupJson.parseToJsonElement(String(json(fullRows().toDto()))).let(::dropEspressoKeys).toString().toByteArray()
+    val settings = String(json(fullSettings().toDto())).let { text ->
+      BackupJson.parseToJsonElement(text).jsonObject.filterKeys { it != "espresso_alert_offset_g" }.let(::JsonObject).toString()
+    }.toByteArray()
+
+    val archive = read(zipOf(*standard(manifest = json(manifest(formatVersion = 2)), data = data, settings = settings)))
+
+    val rows = archive.data.toRows()
+    assertEquals(2, archive.manifest.formatVersion)
+    assertTrue(rows.brews.all { it.firstDropMs == null && it.preinfusionS == null && it.targetYieldG == null })
+    assertTrue(rows.brews.all { it.targetTimeMinS == null && it.targetTimeMaxS == null })
+    assertTrue(rows.recipes.all { it.yieldG == null && it.shotTimeMinS == null && it.shotTimeMaxS == null })
+    // El resto de las columnas se conserva.
+    assertEquals(fullRows().brews.map { it.finishReason }, rows.brews.map { it.finishReason })
+    assertNull(archive.settings.toSnapshot().espressoAlertOffsetG)
+    // Y una copia anterior sin el ajuste deja el valor por defecto al restaurar (ver `BrewSettingsTest`).
+  }
+
+  @Test
+  fun `a format 3 archive round trips`() {
+    val archive = read(write())
+
+    assertEquals(3, archive.manifest.formatVersion)
+    assertRowsEqual(fullRows(), archive.data.toRows())
+    assertEquals(1.5f, archive.settings.toSnapshot().espressoAlertOffsetG)
+    val shot = archive.data.toRows().brews.single { it.id == 4L }
+    assertEquals(6_500L, shot.firstDropMs)
+    assertEquals(8, shot.preinfusionS)
   }
 
   @Test
@@ -365,5 +402,10 @@ class BackupArchiveTest {
     assertFalse(File(staging, stray).exists())
     assertFalse(File(staging, thumbNameOf(stray)).exists())
     assertEquals(6, staging.list()!!.size)
+  }
+
+  private companion object {
+    /** Las claves que añade el formato 3 (SPEC-015), en los datos y en los ajustes. */
+    val ESPRESSO_KEYS = setOf("firstDropMs", "preinfusionS", "targetYieldG", "targetTimeMinS", "targetTimeMaxS", "yieldG", "shotTimeMinS", "shotTimeMaxS")
   }
 }

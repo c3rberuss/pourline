@@ -44,11 +44,20 @@ fun RecipeRow(
       AntText(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
       val method = item.method?.let { if (it == BrewMethod.OTHER) item.methodOther ?: it.label() else it.label() }
       method?.let { AntText(it, type = AntTextType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-      val time = formatClock(item.totalDurationMs)
-      val timeDescription = stringResource(R.string.recipe_total_time_description, time)
-      val summary = recipeSummary(item.doseG, item.totalWaterG, item.stageCount, time)
-      val summaryDescription = recipeSummary(item.doseG, item.totalWaterG, item.stageCount, timeDescription)
-      AntText(summary, Modifier.semantics { contentDescription = summaryDescription }, type = AntTextType.Secondary)
+      if (item.method == BrewMethod.ESPRESSO) {
+        // Un espresso no tiene pasos ni duración: dosis → rendimiento y el rango de tiempo del shot.
+        AntText(
+          espressoRecipeSummary(item.doseG, item.totalWaterG, item.shotTimeMinS, item.shotTimeMaxS),
+          Modifier.testTag("recipe_row_summary"),
+          type = AntTextType.Secondary,
+        )
+      } else {
+        val time = formatClock(item.totalDurationMs)
+        val timeDescription = stringResource(R.string.recipe_total_time_description, time)
+        val summary = recipeSummary(item.doseG, item.totalWaterG, item.stageCount, time)
+        val summaryDescription = recipeSummary(item.doseG, item.totalWaterG, item.stageCount, timeDescription)
+        AntText(summary, Modifier.semantics { contentDescription = summaryDescription }, type = AntTextType.Secondary)
+      }
       if (active) {
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xxs),

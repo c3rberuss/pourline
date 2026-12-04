@@ -44,7 +44,7 @@ class FakeScale(
         BrewEffect.StartTimer -> TimerStatus.RUNNING
         BrewEffect.PauseTimer -> TimerStatus.PAUSED
         BrewEffect.ResetTimer -> TimerStatus.RESET
-        is BrewEffect.Finished -> continue
+        is BrewEffect.Finished, is BrewEffect.Cancelled, BrewEffect.YieldAlert -> continue
       }
       timer = status
       apply(session.onTimer(status, nowMs))

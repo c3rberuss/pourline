@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,12 +32,36 @@ import androidx.compose.ui.unit.dp
 import dev.josueamaya.pourline.brew.BrewSample
 import dev.josueamaya.pourline.brew.ChartAxis
 import dev.josueamaya.pourline.brew.ChartPoint
+import dev.josueamaya.pourline.brew.EspressoChartAxis
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.brew.downsample
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.ui.theme.AntTheme
 import kotlin.math.ceil
+
+private const val RANGE_BAND_ALPHA = 0.14f
+
+/**
+ * Lo que la gráfica de un espresso dibuja además de la extracción (SPEC-015, D38), en gramos y milisegundos: el rendimiento
+ * objetivo (una línea horizontal), el rango de tiempo (una franja vertical) y las primeras gotas (una línea vertical
+ * discontinua). Cada dato es opcional.
+ */
+data class EspressoOverlay(val yieldG: Double?, val timeMinMs: Long?, val timeMaxMs: Long?, val firstDropMs: Long?)
+
+/** Topes de un espresso: los de [EspressoChartAxis], con el rendimiento objetivo, el fin del rango y las primeras gotas. */
+private fun espressoScale(samples: List<BrewSample>, unit: WeightUnit, overlay: EspressoOverlay): ChartScale {
+  var maxT = maxOf(overlay.timeMaxMs ?: 0L, overlay.firstDropMs ?: 0L)
+  var maxWater = overlay.yieldG?.let { fromGrams(it, unit) } ?: 0.0
+  var maxFlow = 0.0
+  for (s in samples) {
+    if (s.tMs > maxT) maxT = s.tMs
+    if (!s.valid) continue
+    maxWater = maxOf(maxWater, fromGrams(s.waterG, unit))
+    maxFlow = maxOf(maxFlow, fromGrams(s.flowGps, unit))
+  }
+  return ChartScale(EspressoChartAxis.timeTopMs(maxT), EspressoChartAxis.yieldTop(maxWater, unit), EspressoChartAxis.flowTop(maxFlow, unit))
+}
 
 /** Topes con las muestras y, si hay, el agua máxima y el `endMs` del objetivo. */
 private fun chartScale(samples: List<BrewSample>, unit: WeightUnit, target: TargetCurve?): ChartScale {
@@ -62,6 +87,9 @@ private fun chartScale(samples: List<BrewSample>, unit: WeightUnit, target: Targ
  * Con [target] (en gramos) dibuja además la curva objetivo, discontinua, sobre el eje del agua, y los
  * topes incluyen su agua máxima y su `endMs`. Con [samples] vacío solo se ve el objetivo. Con [flowUnitLabel] `null` no se
  * dibuja el eje del flujo.
+ *
+ * Con [espresso] los ejes son los de [EspressoChartAxis] (el tiempo, desde 40 s en pasos de 10 s), se dibuja su rendimiento,
+ * su rango y sus primeras gotas, y no se dibuja la curva objetivo.
  */
 @Composable
 fun BrewChart(
@@ -73,6 +101,7 @@ fun BrewChart(
   modifier: Modifier = Modifier,
   target: TargetCurve? = null,
   fillHeight: Boolean = false,
+  espresso: EspressoOverlay? = null,
 ) {
   val colors = brewChartColors(AntTheme.colors)
   val labelStyle = AntTheme.typography.textSM.copy(color = colors.axisLabel)
@@ -81,7 +110,9 @@ fun BrewChart(
   var widthPx by remember { mutableIntStateOf(0) }
   val plotWidthPx = (widthPx - 2 * with(density) { GutterWidth.roundToPx() }).coerceAtLeast(0)
 
-  val scale = remember(samples, unit, target) { chartScale(samples, unit, target) }
+  val scale = remember(samples, unit, target, espresso) {
+    if (espresso != null) espressoScale(samples, unit, espresso) else chartScale(samples, unit, target)
+  }
   val water = remember(samples, unit, plotWidthPx, scale.xTopMs) {
     downsample(samples, plotWidthPx, scale.xTopMs) { fromGrams(it.waterG, unit).coerceAtLeast(0.0) }
   }
@@ -90,8 +121,8 @@ fun BrewChart(
   }
 
   // La curva objetivo reducida se recalcula solo si cambia el objetivo, la unidad o el ancho: nunca por muestra.
-  val targetLine = remember(target, unit, plotWidthPx, scale.xTopMs) {
-    target?.let { curve ->
+  val targetLine = remember(target, unit, plotWidthPx, scale.xTopMs, espresso) {
+    target?.takeIf { espresso == null }?.let { curve ->
       val asSamples = curve.points.map { BrewSample(it.tMs, it.waterG, 0.0, null, valid = true) }
       downsample(asSamples, plotWidthPx, scale.xTopMs) { fromGrams(it.waterG, unit).coerceAtLeast(0.0) }
     }.orEmpty()
@@ -117,14 +148,36 @@ fun BrewChart(
     // La rejilla y las etiquetas solo cambian con los topes de los ejes: van en su propia capa, que no se vuelve a
     // grabar con cada muestra (con la gráfica en vivo en la sesión, el p95 de fotograma bajó de 35 a 21 ms).
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-      drawGridAndLabels(plotOf(size, this), scale, colors, measurer, labelStyle, waterUnitLabel, flowUnitLabel.orEmpty(), showFlowAxis = flowUnitLabel != null)
+      drawGridAndLabels(plotOf(size, this), scale, colors, measurer, labelStyle, waterUnitLabel, flowUnitLabel.orEmpty(), showFlowAxis = flowUnitLabel != null, timeTickBaseMs = if (espresso != null) ESPRESSO_TIME_TICK_MS else TIME_TICK_BASE_MS)
     }
     Canvas(Modifier.fillMaxSize()) {
       val plot = plotOf(size, this)
+      if (espresso != null) drawEspressoOverlay(plot, scale, espresso, unit, colors)
       drawTarget(plot, scale, targetLine, colors.target)
       drawWater(plot, scale, water, colors)
       drawFlow(plot, scale, flow, colors)
     }
+  }
+}
+
+/** El rendimiento objetivo, la franja del rango de tiempo y las primeras gotas, por debajo de las series. */
+private fun DrawScope.drawEspressoOverlay(plot: PlotArea, scale: ChartScale, overlay: EspressoOverlay, unit: WeightUnit, colors: BrewChartColors) {
+  val dash = PathEffect.dashPathEffect(floatArrayOf(TargetDashOn.toPx(), TargetDashOff.toPx()))
+  val stroke = Stroke(LineWidth.toPx(), cap = StrokeCap.Butt, pathEffect = dash)
+  val min = overlay.timeMinMs
+  val max = overlay.timeMaxMs
+  if (min != null && max != null) {
+    val left = plot.x(min, scale.xTopMs)
+    val right = plot.x(max, scale.xTopMs)
+    drawRect(colors.stable.copy(alpha = RANGE_BAND_ALPHA), Offset(left, plot.top), androidx.compose.ui.geometry.Size(right - left, plot.height))
+  }
+  overlay.yieldG?.let {
+    val y = plot.y(fromGrams(it, unit), scale.waterTop)
+    drawLine(colors.target, Offset(plot.left, y), Offset(plot.right, y), strokeWidth = stroke.width, pathEffect = dash)
+  }
+  overlay.firstDropMs?.let {
+    val x = plot.x(it, scale.xTopMs)
+    drawLine(colors.neutral, Offset(x, plot.top), Offset(x, plot.bottom), strokeWidth = stroke.width, pathEffect = dash)
   }
 }
 

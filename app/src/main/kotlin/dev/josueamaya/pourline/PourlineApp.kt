@@ -187,6 +187,7 @@ class PourlineApp : Application() {
       grind = SessionGrind { grindSelection.current() },
       memory = connectionSettings,
       countdownSeconds = brewSettings.countdownSeconds,
+      espressoAlertOffsetG = brewSettings.espressoAlertOffsetG,
     )
   }
 

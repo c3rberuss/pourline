@@ -38,7 +38,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
       Triple(
         BrewCurveCodec.encode(finished.samples, summary.pours),
         BrewPreview.compute(finished.samples, summary.totalTimeMs, summary.totalWaterG),
-        target?.let { TargetCurveCodec.encode(it.curve) },
+        target?.curve?.let(TargetCurveCodec::encode),
       )
     }
     val entity = brewEntity(finished, context, preview)
@@ -86,8 +86,11 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
   /** Número de preparaciones guardadas. */
   fun count(): Flow<Int> = dao.count()
 
-  /** Las que se pueden comparar: todas menos las hechas sin báscula, que no tienen curva (SPEC-007). */
-  fun comparableCount(): Flow<Int> = dao.comparableCount()
+  /**
+   * Las que se pueden comparar con una preparación de su tipo: las hechas con báscula (las de sin báscula no tienen curva,
+   * SPEC-007) y solo espresso con espresso o filtrado con filtrado (SPEC-015).
+   */
+  fun comparableCount(espresso: Boolean): Flow<Int> = dao.comparableCount(espresso)
 
   // Las escrituras siguientes no se cancelan: salir de la pantalla no puede cortarlas.
 
@@ -97,6 +100,11 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
    */
   suspend fun updateDetails(id: Long, details: BrewDetails, amounts: PlannedAmounts? = null) {
     withContext(Dispatchers.IO + NonCancellable) { dao.applyDetails(id, details, amounts) }
+  }
+
+  /** Escribe la preinfusión de un espresso guardado (SPEC-015); en una preparación de otro método no toca nada. */
+  suspend fun updatePreinfusion(id: Long, preinfusionS: Int) {
+    withContext(Dispatchers.IO + NonCancellable) { dao.updatePreinfusion(id, preinfusionS) }
   }
 
   /** Vincula la preparación a un café, o la desvincula con `null` (quita también el nombre). Actualiza `lastUsedAtEpochMs`. */
@@ -177,6 +185,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
     fitScore = row.fitScore,
     rating = row.rating,
     scaleless = row.scaleless,
+    method = row.method,
   )
 
   private fun toRecord(entity: BrewEntity, curve: Curve, target: Target) = BrewRecord(
@@ -252,5 +261,10 @@ internal fun brewEntity(finished: FinishedBrew, context: BrewContext, preview: B
     targetEndMs = target?.fit?.targetEndMs,
     fitScore = target?.fit?.score,
     scaleless = context.scaleless,
+    firstDropMs = finished.firstDropMs,
+    preinfusionS = details?.preinfusionS,
+    targetYieldG = context.espresso?.yieldG,
+    targetTimeMinS = context.espresso?.timeMinS,
+    targetTimeMaxS = context.espresso?.timeMaxS,
   )
 }

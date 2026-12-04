@@ -87,6 +87,12 @@ internal data class BrewDto(
   val grindValue: Double?,
   val grindLabel: String?,
   val scaleless: Boolean,
+  // Espresso (SPEC-015, formato 3): una copia anterior no los trae y se lee con `null`.
+  val firstDropMs: Long? = null,
+  val preinfusionS: Int? = null,
+  val targetYieldG: Double? = null,
+  val targetTimeMinS: Int? = null,
+  val targetTimeMaxS: Int? = null,
 )
 
 @Serializable
@@ -119,6 +125,10 @@ internal data class RecipeDto(
   val grinderId: Long?,
   val grindValue: Double?,
   val grindLabel: String?,
+  // Espresso (SPEC-015, formato 3).
+  val yieldG: Double? = null,
+  val shotTimeMinS: Int? = null,
+  val shotTimeMaxS: Int? = null,
 )
 
 @Serializable
@@ -252,4 +262,5 @@ internal data class SettingsDto(
   @SerialName("stage_sound") val stageSound: Boolean?,
   @SerialName("default_grinder_id") val defaultGrinderId: Long?,
   @SerialName("grinder_catalog_version") val grinderCatalogVersion: Int?,
+  @SerialName("espresso_alert_offset_g") val espressoAlertOffsetG: Float? = null,
 )

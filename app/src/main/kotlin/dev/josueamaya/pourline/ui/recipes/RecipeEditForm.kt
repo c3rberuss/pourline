@@ -45,6 +45,15 @@ enum class FieldError {
 
   /** Ningún paso es de tipo Verter. */
   NO_POUR,
+
+  /** Espresso: el rendimiento falta, no es un número o está fuera de 5-150 g (SPEC-015). */
+  YIELD_INVALID,
+
+  /** Espresso: un solo tiempo, un texto que no es un entero, o fuera de 5-120 s con mín > máx. */
+  SHOT_TIME_INVALID,
+
+  /** Espresso: la dosis está fuera de 5-30 g o tiene más de un decimal. */
+  ESPRESSO_DOSE_INVALID,
 }
 
 data class StageFieldErrors(
@@ -64,9 +73,13 @@ data class RecipeFormErrors(
   val sourceUrl: FieldError? = null,
   val stages: List<StageFieldErrors> = emptyList(),
   val general: FieldError? = null,
+  /** Solo en una receta de espresso. */
+  val yield: FieldError? = null,
+  val shotTime: FieldError? = null,
 ) {
   val any: Boolean
-    get() = name != null || dose != null || temp != null || author != null || sourceUrl != null || general != null || stages.any { it.any }
+    get() = name != null || dose != null || temp != null || author != null || sourceUrl != null || general != null ||
+      yield != null || shotTime != null || stages.any { it.any }
 }
 
 /**
@@ -86,6 +99,10 @@ private val START_CLOCK = Regex("""(\d{1,2}):([0-5]\d)""")
 private val START_SECONDS = Regex("""\d{1,5}""")
 private val GRAMS = Regex("""\d{1,4}([.,]\d)?""")
 private val SECONDS = Regex("""\d{1,4}""")
+private val SHOT_SECONDS = Regex("""\d{1,3}""")
+
+/** El tramo que trae una receta nueva y al que vuelve el formulario al dejar el formato de espresso (D35). */
+internal val DEFAULT_STAGES = listOf(StageForm(start = "0:00", water = "50", duration = "10"))
 
 /** `1:30` → 90 000 ms y `90` → 90 000 ms. `null` si no es ninguno de los dos formatos. */
 fun parseStart(text: String): Long? {
@@ -112,6 +129,9 @@ fun formatStart(ms: Long): String {
   return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
+/** Segundos enteros de 1 a 3 cifras como `Int`; `null` si no lo son (el rango lo valida [RecipeValidator]). */
+private fun parseShotSeconds(text: String): Int? = text.trim().takeIf { SHOT_SECONDS.matches(it) }?.toInt()
+
 private fun formatNumber(value: Double): String =
   if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 
@@ -127,8 +147,40 @@ data class RecipeEditForm(
   val author: String = "",
   val sourceUrl: String = "",
   val dose: String = "",
-  val stages: List<StageForm> = listOf(StageForm(start = "0:00", water = "50", duration = "10")),
+  val stages: List<StageForm> = DEFAULT_STAGES,
+  /** Espresso (SPEC-015): el rendimiento en gramos y el rango de tiempo en segundos, como se escriben. */
+  val yield: String = "",
+  val shotTimeMin: String = "",
+  val shotTimeMax: String = "",
+  /** Se abrió una receta de espresso anterior a SPEC-015, que tenía pasos (D32): la pantalla avisa de que se quitan. */
+  val legacyEspresso: Boolean = false,
 ) {
+  /** El formato lo decide el método (SPEC-015 §3.1): con Espresso no hay pasos, sino rendimiento y rango de tiempo. */
+  val isEspresso: Boolean get() = method == BrewMethod.ESPRESSO
+
+  /**
+   * Cambia el método y, si cambia de formato, limpia los datos del otro: los pasos vuelven al paso por defecto, o el
+   * rendimiento y los tiempos a vacío (D35).
+   */
+  fun withMethod(method: BrewMethod?): RecipeEditForm {
+    val toEspresso = method == BrewMethod.ESPRESSO
+    return when {
+      toEspresso == isEspresso -> copy(method = method)
+      toEspresso -> copy(method = method, stages = DEFAULT_STAGES, legacyEspresso = false)
+      else -> copy(method = method, yield = "", shotTimeMin = "", shotTimeMax = "", legacyEspresso = false)
+    }
+  }
+
+  /** `true` si pasar a [method] borra algo escrito: pasos distintos del de por defecto, o rendimiento o tiempos. */
+  fun losesDataSwitchingTo(method: BrewMethod?): Boolean {
+    val toEspresso = method == BrewMethod.ESPRESSO
+    return when {
+      toEspresso == isEspresso -> false
+      toEspresso -> stages != DEFAULT_STAGES
+      else -> yield.isNotBlank() || shotTimeMin.isNotBlank() || shotTimeMax.isNotBlank()
+    }
+  }
+
   val canAddStage: Boolean get() = stages.size < RecipeValidator.MAX_STAGES
   val canRemoveStage: Boolean get() = stages.size > 1
 
@@ -266,12 +318,12 @@ data class RecipeEditForm(
     val validator = RecipeValidator.validate(parsed.recipe)
 
     fun has(error: RecipeError) = error in validator
-    val stageErrors = stages.mapIndexed { i, form ->
+    val stageErrors = formStages.mapIndexed { i, form ->
       val p = parsed.stages[i]
       val prev = parsed.stages.getOrNull(i - 1)
       val prevPourWater = (0 until i).lastOrNull { stages[it].type == StageType.POUR }?.let { parsed.stages[it].water }
       val isPour = form.type == StageType.POUR
-      val last = i == stages.lastIndex
+      val last = i == formStages.lastIndex
       StageFieldErrors(
         start = when {
           p.start == null -> FieldError.START_INVALID
@@ -297,7 +349,8 @@ data class RecipeEditForm(
     }
     return RecipeFormErrors(
       name = FieldError.NAME_REQUIRED.takeIf { has(RecipeError.NameRequired) },
-      dose = FieldError.DOSE_INVALID.takeIf { parsed.dose == null || has(RecipeError.DoseInvalid) },
+      dose = (if (isEspresso) FieldError.ESPRESSO_DOSE_INVALID else FieldError.DOSE_INVALID)
+        .takeIf { parsed.dose == null || has(RecipeError.DoseInvalid) },
       temp = FieldError.TEMP_INVALID.takeIf { tempResult == TempResult.Invalid || has(RecipeError.TempInvalid) },
       author = FieldError.AUTHOR_TOO_LONG.takeIf { has(RecipeError.AuthorTooLong) },
       sourceUrl = FieldError.SOURCE_URL_INVALID.takeIf { has(RecipeError.SourceUrlInvalid) },
@@ -307,6 +360,8 @@ data class RecipeEditForm(
         has(RecipeError.NoPour) -> FieldError.NO_POUR
         else -> null
       },
+      yield = FieldError.YIELD_INVALID.takeIf { isEspresso && has(RecipeError.YieldInvalid) },
+      shotTime = FieldError.SHOT_TIME_INVALID.takeIf { isEspresso && (parsed.shotTimeUnreadable || has(RecipeError.ShotTimeInvalid)) },
     )
   }
 
@@ -320,7 +375,8 @@ data class RecipeEditForm(
   }
 
   /** Agua total y ratio en vivo; `null` si el último vertido o la dosis no se pueden leer. */
-  fun totalWaterG(): Double? = stages.lastOrNull { it.type == StageType.POUR }?.let { parseGrams(it.water) }
+  fun totalWaterG(): Double? =
+    if (isEspresso) parseGrams(yield) else stages.lastOrNull { it.type == StageType.POUR }?.let { parseGrams(it.water) }
 
   fun ratio(): Double? {
     val water = totalWaterG() ?: return null
@@ -333,6 +389,7 @@ data class RecipeEditForm(
    * puede leer (una duración vacía tampoco). No mira el tipo ni el agua.
    */
   fun totalDurationMs(): Long? {
+    if (isEspresso) return null
     var total = 0L
     for (stage in stages) {
       val start = parseStart(stage.start) ?: return null
@@ -346,16 +403,23 @@ data class RecipeEditForm(
 
   private class ParsedStage(val start: Long?, val water: Double?, val duration: Long?)
 
-  private class Parsed(val recipe: Recipe, val dose: Double?, val stages: List<ParsedStage>)
+  private class Parsed(val recipe: Recipe, val dose: Double?, val stages: List<ParsedStage>, val shotTimeUnreadable: Boolean)
+
+  /** Con espresso no hay pasos aunque el formulario conserve el de por defecto. */
+  private val formStages: List<StageForm> get() = if (isEspresso) emptyList() else stages
 
   /** Los campos que no se leen valen 0 en la receta de trabajo, y sus errores de [RecipeValidator] se descartan. */
   private fun parse(): Parsed {
-    val parsedStages = stages.map {
+    val parsedStages = formStages.map {
       val water = if (it.type == StageType.POUR) parseGrams(it.water) else 0.0
       ParsedStage(parseStart(it.start), water, parseSeconds(it.duration))
     }
     val dose = parseGrams(dose)
     val method = method
+    val minS = if (isEspresso) parseShotSeconds(shotTimeMin) else null
+    val maxS = if (isEspresso) parseShotSeconds(shotTimeMax) else null
+    // Un texto escrito que no es un entero no cuenta como vacío: sería un rango válido sin tiempos.
+    val unreadable = isEspresso && ((shotTimeMin.isNotBlank() && minS == null) || (shotTimeMax.isNotBlank() && maxS == null))
     val recipe = Recipe(
       name = name.trim(),
       method = method,
@@ -366,36 +430,54 @@ data class RecipeEditForm(
       author = author.cleaned(),
       sourceUrl = sourceUrl.cleaned(),
       doseG = dose ?: 0.0,
-      stages = stages.mapIndexed { i, s ->
+      stages = formStages.mapIndexed { i, s ->
         val p = parsedStages[i]
         RecipeStage(s.name.cleaned(), p.start ?: 0, p.water ?: 0.0, p.duration ?: 0, s.type, s.instruction.cleaned())
       },
+      yieldG = if (isEspresso) parseGrams(yield) else null,
+      shotTimeMinS = minS,
+      shotTimeMaxS = maxS,
     )
-    return Parsed(recipe, dose, parsedStages)
+    return Parsed(recipe, dose, parsedStages, unreadable)
   }
 
   companion object {
-    fun from(recipe: Recipe) = RecipeEditForm(
-      name = recipe.name,
-      method = recipe.method,
-      methodOther = recipe.methodOther.orEmpty(),
-      grind = recipe.grind.toChoice(),
-      waterTemp = recipe.waterTempC?.let(::formatNumber).orEmpty(),
-      notes = recipe.notes.orEmpty(),
-      author = recipe.author.orEmpty(),
-      sourceUrl = recipe.sourceUrl.orEmpty(),
-      dose = formatNumber(recipe.doseG),
-      stages = recipe.stages.map {
-        StageForm(
-          name = it.name.orEmpty(),
-          start = formatStart(it.startMs),
-          water = if (it.type == StageType.POUR) formatNumber(it.targetWaterG) else "",
-          duration = Math.round(it.durationMs / 1000.0).toString(),
-          type = it.type,
-          instruction = it.instruction.orEmpty(),
-        )
-      },
-    )
+    /**
+     * Una receta de espresso con pasos (anterior a SPEC-015, D32) se abre en formato espresso: el rendimiento sale de su
+     * último vertido, sin pasos, con [legacyEspresso] para avisar de que se quitan al guardar.
+     */
+    fun from(recipe: Recipe): RecipeEditForm {
+      val espresso = recipe.isEspresso
+      return RecipeEditForm(
+        name = recipe.name,
+        method = recipe.method,
+        methodOther = recipe.methodOther.orEmpty(),
+        grind = recipe.grind.toChoice(),
+        waterTemp = recipe.waterTempC?.let(::formatNumber).orEmpty(),
+        notes = recipe.notes.orEmpty(),
+        author = recipe.author.orEmpty(),
+        sourceUrl = recipe.sourceUrl.orEmpty(),
+        dose = formatNumber(recipe.doseG),
+        stages = if (espresso) {
+          DEFAULT_STAGES
+        } else {
+          recipe.stages.map {
+            StageForm(
+              name = it.name.orEmpty(),
+              start = formatStart(it.startMs),
+              water = if (it.type == StageType.POUR) formatNumber(it.targetWaterG) else "",
+              duration = Math.round(it.durationMs / 1000.0).toString(),
+              type = it.type,
+              instruction = it.instruction.orEmpty(),
+            )
+          }
+        },
+        yield = if (espresso) recipe.totalWaterG.takeIf { it > 0.0 }?.let(::formatNumber).orEmpty() else "",
+        shotTimeMin = recipe.shotTimeMinS?.toString().orEmpty(),
+        shotTimeMax = recipe.shotTimeMaxS?.toString().orEmpty(),
+        legacyEspresso = espresso && recipe.stages.isNotEmpty(),
+      )
+    }
 
     /** Con [Adjustment.MissingDose], la dosis queda vacía. */
     fun from(draft: RecipeDraft): RecipeEditForm {

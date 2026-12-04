@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.history
 
 import dev.josueamaya.pourline.brew.BrewFit
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.FinishedBrew
 import dev.josueamaya.pourline.brew.TargetCurve
 import dev.josueamaya.pourline.grinder.GrindSetting
@@ -27,10 +28,10 @@ data class UsedTarget(
   val id: Long?,
   /** Nombre mostrado al empezar; no se traduce después. */
   val name: String,
-  /** La curva escalada y congelada al empezar. */
-  val curve: TargetCurve,
-  /** Calculado una sola vez en el ViewModel y guardado sin recalcular. */
-  val fit: BrewFit,
+  /** La curva escalada y congelada al empezar; `null` en un espresso (SPEC-015), que no guarda curva. */
+  val curve: TargetCurve?,
+  /** Calculado una sola vez en el ViewModel y guardado sin recalcular; `null` en un espresso. */
+  val fit: BrewFit?,
   val key: String? = null,
 )
 
@@ -51,6 +52,8 @@ data class BrewContext(
   val coffee: UsedCoffee? = null,
   /** Preparada sin báscula (SPEC-007): no hay muestras, y `unit` es siempre gramos. */
   val scaleless: Boolean = false,
+  /** El objetivo de un espresso, ya escalado y congelado al empezar (SPEC-015); `null` en un filtrado. */
+  val espresso: EspressoTarget? = null,
 )
 
 /** Datos manuales de una preparación. */
@@ -66,8 +69,13 @@ data class BrewDetails(
   val notes: String? = null,
   /** Valoración de 1 a 5; fuera de rango se guarda como `null`. */
   val rating: Int? = null,
+  /** Segundos de preinfusión de la máquina (SPEC-015); solo con `method == ESPRESSO`, de 0 a 60. */
+  val preinfusionS: Int? = null,
 ) {
-  /** Recorta los textos, convierte los vacíos en `null` y conserva `methodOther` solo con `OTHER`. */
+  /**
+   * Recorta los textos, convierte los vacíos en `null`, conserva `methodOther` solo con `OTHER` y `preinfusionS` solo con
+   * `ESPRESSO` y dentro de [PREINFUSION_RANGE_S].
+   */
   fun normalized(): BrewDetails = BrewDetails(
     name = name.cleaned(),
     coffee = coffee.cleaned(),
@@ -77,7 +85,13 @@ data class BrewDetails(
     waterTempC = waterTempC,
     notes = notes.cleaned(),
     rating = rating?.takeIf { it in 1..5 },
+    preinfusionS = preinfusionS?.takeIf { method == BrewMethod.ESPRESSO && it in PREINFUSION_RANGE_S },
   )
+
+  companion object {
+    /** Los segundos de preinfusión que se aceptan. */
+    val PREINFUSION_RANGE_S = 0..60
+  }
 }
 
 private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() }

@@ -34,12 +34,40 @@ object ChartAxis {
   fun flowTop(max: Double, unit: WeightUnit): Double =
     if (unit == WeightUnit.OUNCES) top(max, FLOW_OZ, 0.25) else top(max, FLOW_G, 4.0)
 
-  private fun fits(max: Double, top: Double) = max * FILL_LIMIT_DEN <= top * FILL_LIMIT_NUM + EPS
+  internal fun fits(max: Double, top: Double) = max * FILL_LIMIT_DEN <= top * FILL_LIMIT_NUM + EPS
 
-  private fun top(max: Double, steps: List<Double>, increment: Double): Double {
+  internal fun top(max: Double, steps: List<Double>, increment: Double): Double {
     steps.firstOrNull { fits(max, it) }?.let { return it }
     var top = steps.last()
     while (!fits(max, top)) top += increment
     return top
   }
+}
+
+/**
+ * Los topes de los ejes de la gráfica de un espresso (SPEC-015, D38): el tiempo desde 40 s en pasos de 10 s, el
+ * rendimiento desde 40 g y el flujo desde 4 g/s. Usan la misma regla de llenado que [ChartAxis] (85 %).
+ */
+object EspressoChartAxis {
+  private const val TIME_BASE_MS = 40_000L
+  private const val TIME_STEP_MS = 10_000L
+
+  private val YIELD_G = listOf(40.0, 60.0, 80.0, 100.0, 120.0, 160.0)
+  private val YIELD_OZ = listOf(1.5, 2.0, 3.0, 4.0, 6.0)
+  private val FLOW_G = listOf(4.0, 6.0, 8.0, 10.0)
+  private val FLOW_OZ = listOf(0.15, 0.2, 0.3, 0.4)
+
+  fun timeTopMs(maxTMs: Long): Long {
+    var top = TIME_BASE_MS
+    while (!ChartAxis.fits(maxTMs.toDouble(), top.toDouble())) top += TIME_STEP_MS
+    return top
+  }
+
+  /** @param max rendimiento máximo, en la unidad indicada. */
+  fun yieldTop(max: Double, unit: WeightUnit): Double =
+    if (unit == WeightUnit.OUNCES) ChartAxis.top(max, YIELD_OZ, 2.0) else ChartAxis.top(max, YIELD_G, 40.0)
+
+  /** @param max flujo máximo, en la unidad indicada por segundo. */
+  fun flowTop(max: Double, unit: WeightUnit): Double =
+    if (unit == WeightUnit.OUNCES) ChartAxis.top(max, FLOW_OZ, 0.1) else ChartAxis.top(max, FLOW_G, 2.0)
 }

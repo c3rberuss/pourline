@@ -89,6 +89,10 @@ android {
   }
 
   buildTypes {
+    // Sufijo propio para instalar la debug junto a la release. Su icono (src/debug/res) es naranja en vez de azul.
+    debug {
+      applicationIdSuffix = ".debug"
+    }
     release {
       // R8: reduce, optimiza y ofusca el código y quita los recursos que no se usan.
       isMinifyEnabled = true

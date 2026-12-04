@@ -66,6 +66,8 @@ data class TargetCurve(
      * solo de los pasos `POUR`; las etapas, de todos. Si el primer vertido no empieza en 0, se añade `(0, 0)`.
      */
     fun fromRecipe(recipe: Recipe): TargetCurve {
+      // Una receta de espresso nueva no tiene tramos: se resuelve como una curva de una sola etapa en su rendimiento.
+      if (recipe.stages.isEmpty()) return espresso(recipe.totalWaterG)
       val points = ArrayList<TargetPoint>()
       fun add(tMs: Long, waterG: Double) {
         if (points.isNotEmpty() && points.last().tMs == tMs) {
@@ -89,6 +91,15 @@ data class TargetCurve(
       }
       return TargetCurve(points, stages)
     }
+
+    /**
+     * La curva de un espresso (SPEC-015): un punto y una etapa en [yieldG]. Existe para que `finalWaterG`, `waterAt` y
+     * `PlannedAmounts` funcionen con una receta sin tramos; el espresso no usa la guía ni la rampa.
+     */
+    fun espresso(yieldG: Double): TargetCurve = TargetCurve(
+      points = listOf(TargetPoint(0, yieldG)),
+      stages = listOf(TargetStage(0, null, 0, 0, yieldG)),
+    )
 
     /**
      * La curva real de una preparación: las muestras válidas, una cada [minStepMs] como máximo (la última

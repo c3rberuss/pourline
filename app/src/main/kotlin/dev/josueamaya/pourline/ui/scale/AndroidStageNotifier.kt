@@ -46,6 +46,8 @@ class AndroidStageNotifier(context: Context, private val settings: TargetSetting
   /** Los tics hacia el siguiente paso son como los de la cuenta regresiva; el paso en sí suena con [stageStarted]. */
   override fun nextStepTick(remainingS: Int) = tick()
 
+  override fun yieldAlert() = stepCue()
+
   private fun tick() {
     if (settings.stageVibration.value) vibrate(VibrationEffect.createOneShot(TICK_VIBRATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
     if (settings.stageSound.value) beep(TICK_TONE)

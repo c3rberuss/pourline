@@ -5,6 +5,11 @@ import android.util.Log
 import dev.josueamaya.pourline.brew.BrewEffect
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.BrewSession
+import dev.josueamaya.pourline.brew.CancelReason
+import dev.josueamaya.pourline.brew.EspressoConfig
+import dev.josueamaya.pourline.brew.EspressoPhase
+import dev.josueamaya.pourline.brew.EspressoSession
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.FinishedBrew
 import dev.josueamaya.pourline.brew.PlannedAmounts
 import dev.josueamaya.pourline.brew.StageAlertTracker
@@ -21,6 +26,7 @@ import dev.josueamaya.pourline.brew.toGrams
 import dev.josueamaya.pourline.coffee.PickedCoffee
 import dev.josueamaya.pourline.history.BrewContext
 import dev.josueamaya.pourline.history.BrewDetails
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.history.BrewRecord
 import dev.josueamaya.pourline.history.BrewSaver
 import dev.josueamaya.pourline.history.ReferenceType
@@ -38,6 +44,7 @@ import dev.josueamaya.pourline.scale.ScaleConnection
 import dev.josueamaya.pourline.scale.cleanDeviceText
 import dev.josueamaya.pourline.scale.request
 import dev.josueamaya.pourline.scale.requestedValue
+import dev.josueamaya.pourline.settings.BrewSettings
 import dev.josueamaya.pourline.settings.CoffeeStore
 import dev.josueamaya.pourline.settings.NoCoffeeStore
 import dev.josueamaya.pourline.settings.ReferenceKey
@@ -94,6 +101,9 @@ import kotlin.math.abs
  * ella; 0 la desactiva. Se lee al pulsar el botón.
  * @param clock reloj monotónico en ms; se inyecta para poder probar la sesión sin reloj real.
  * @param wallClock hora de pared en ms desde la época, para fechar las preparaciones.
+ * @param espressoAlertOffsetG los gramos antes del rendimiento objetivo a los que suena el aviso de un espresso (SPEC-015);
+ * se lee al armar el shot.
+ * @param espressoConfig los umbrales de la detección de las primeras gotas y del fin del shot.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScaleSessionManager(
@@ -113,6 +123,8 @@ class ScaleSessionManager(
   private val clock: () -> Long = SystemClock::elapsedRealtime,
   private val wallClock: () -> Long = System::currentTimeMillis,
   private val targetConfig: TargetConfig = TargetConfig(),
+  private val espressoAlertOffsetG: StateFlow<Double> = MutableStateFlow(BrewSettings.DEFAULT_ESPRESSO_ALERT_G),
+  espressoConfig: EspressoConfig = EspressoConfig(),
 ) {
 
   // Solo se toca desde el hilo principal (colectores y tick de `scope`).
@@ -120,6 +132,20 @@ class ScaleSessionManager(
 
   /** La sesión cronometrada, sin báscula (SPEC-007). Solo se publica con [scaleless]. */
   private val timed = TimedSession()
+
+  /** La sesión de espresso con báscula (SPEC-015). Solo se publica con [espressoOpen]. */
+  private val espresso = EspressoSession(espressoConfig)
+
+  /** `true` desde que [startSession] abre una sesión de espresso hasta que se cierra (D22). */
+  private var espressoOpen = false
+
+  /** Lo que la sesión de espresso congela al abrirse: el objetivo ya escalado y la dosis (D22). */
+  private class EspressoFrozen(val target: ActiveTarget?, val goal: EspressoTarget, val doseG: Double?)
+
+  private var espressoFrozen: EspressoFrozen? = null
+
+  /** Hay un shot de espresso en marcha (con o sin primeras gotas): `Active`. */
+  private val shotActive: Boolean get() = espressoOpen && espresso.state.brew.phase is BrewPhase.Active
 
   /** `true` desde [startScalelessSession] hasta [endSession] o [discardSession]: la sesión es la cronometrada. */
   private var scaleless = false
@@ -241,12 +267,15 @@ class ScaleSessionManager(
         val wasReady = previous == ConnectionState.Ready
         previous = s
         val lost = wasReady && (s is ConnectionState.Disconnected || s is ConnectionState.Failed)
-        val effects = if (lost) session.onDisconnected(clock()) else emptyList()
+        val effects = if (lost) onConnectionLost() else emptyList()
         if (lost) {
           // Antes de `Active` no hay nada que guardar: la sesión vuelve al paso 1 y la compuerta se cierra.
           if (!scaleless) stopCountdown()
-          prep?.onDisconnected()
-          if (session.state.phase is BrewPhase.Armed) armed = false
+          // Un shot terminado (también por esta desconexión) conserva su resumen: los pasos previos se quedan en el de
+          // verter, que no ve pesos ni taras, así que al volver una tara no rearma el motor.
+          if (!(espressoOpen && espresso.state.phase == EspressoPhase.FINISHED)) prep?.onDisconnected()
+          val beforeShot = if (espressoOpen) espresso.state.phase == EspressoPhase.ARMED else session.state.phase is BrewPhase.Armed
+          if (beforeShot) armed = false
           deviceController.onLost()
         } else if (s == ConnectionState.Ready) {
           prep?.takeIf { it.state.interrupted }?.onReconnected()
@@ -269,7 +298,7 @@ class ScaleSessionManager(
     scope.launch {
       while (isActive) {
         delay(TICK_MS)
-        val effects = session.onTick(clock(), autoFinishSeconds.value * 1_000L)
+        val effects = if (espressoOpen) espresso.onTick(clock()) else session.onTick(clock(), autoFinishSeconds.value * 1_000L)
         publish()
         handle(effects)
       }
@@ -331,10 +360,15 @@ class ScaleSessionManager(
       session.setDoseGrams(null)
       prep?.forgetDose()
     }
-    val effects = if (!armed || scaleless) {
-      emptyList()
-    } else {
-      when (message) {
+    val effects = when {
+      !armed || scaleless -> emptyList()
+      espressoOpen -> when (message) {
+        is ScaleMessage.Weight -> espresso.onWeight(message, now, _ui.value.timer)
+        is ScaleMessage.Timer -> espresso.onTimer(message.status, now)
+        is ScaleMessage.Tared -> if (message.success) espresso.onTared(now) else emptyList()
+        else -> emptyList()
+      }
+      else -> when (message) {
         is ScaleMessage.Weight -> session.onWeight(message, now, _ui.value.timer)
         is ScaleMessage.Timer -> session.onTimer(message.status, now)
         is ScaleMessage.Tared -> if (message.success) session.onTared(now) else emptyList()
@@ -370,7 +404,10 @@ class ScaleSessionManager(
       when (effect) {
         PrepEffect.SendTare -> tare()
         is PrepEffect.SetDose -> setSessionDose(effect.grams)
-        PrepEffect.Arm -> armed = true
+        PrepEffect.Arm -> {
+          armed = true
+          espressoFrozen?.takeIf { espressoOpen }?.let { espresso.arm(it.goal, espressoAlertOffsetG.value, it.doseG) }
+        }
         PrepEffect.StartNow -> startNow = true
       }
     }
@@ -413,7 +450,11 @@ class ScaleSessionManager(
    */
   private fun publish(transform: (ScaleUiState) -> ScaleUiState = { it }) {
     _ui.update { current ->
-      val brew = if (scaleless) timed.state else session.state
+      val brew = when {
+        espressoOpen -> espresso.state.brew
+        scaleless -> timed.state
+        else -> session.state
+      }
       val next = transform(current).copy(brew = brew).withTarget(current).withCoffee(current).withSession()
       if (next.brew.phase is BrewPhase.Active && (next.savedBrew != null || next.lastFit != null || next.lastBrew != null)) {
         if (next.savedBrew != null) saveGeneration.incrementAndGet()
@@ -433,7 +474,11 @@ class ScaleSessionManager(
     val phase = brew.phase
     val t0 = brew.t0MonoMs
     val frozenScaleless = scalelessFrozen.takeIf { this@ScaleSessionManager.scaleless }
-    val target = if (frozenScaleless != null) {
+    val frozenEspresso = espressoFrozen.takeIf { espressoOpen }
+    val target = if (frozenEspresso != null) {
+      // Un espresso congela el objetivo al abrir la sesión (D22): en `Armed`, `Active` y `Finished`.
+      frozenEspresso.target
+    } else if (frozenScaleless != null) {
       // Sin báscula, el objetivo es el de al abrir la sesión (D3), también en `Armed` y en `Finished`.
       if (t0 != null && frozenFor != t0) {
         frozenFor = t0
@@ -449,7 +494,8 @@ class ScaleSessionManager(
     } else {
       scaledTarget(dose, unit)
     }
-    val guide = target?.let {
+    // El espresso no tiene etapas: ni guía ni avisos de etapa (D26).
+    val guide = target?.takeIf { frozenEspresso == null }?.let {
       val tMs = if (phase is BrewPhase.Active && t0 != null) clock() - t0 else null
       val waterG = brew.samples.lastOrNull()?.takeIf { s -> s.valid }?.waterG
       TargetGuide.at(it.curve, phase, tMs, waterG, targetConfig)
@@ -468,14 +514,21 @@ class ScaleSessionManager(
     }
     val plan = sessionPlan
     val frozenScaleless = scalelessFrozen.takeIf { this@ScaleSessionManager.scaleless }
+    val frozenEspresso = espressoFrozen.takeIf { espressoOpen }
+    val shot = this@ScaleSessionManager.espresso.state
     return copy(
       prep = this@ScaleSessionManager.prep?.state,
       elapsedMs = elapsed,
       plan = plan,
-      targetWaterG = frozenScaleless?.amounts?.waterG ?: plan?.let { targetWaterG(target, dose?.let { d -> toGrams(d, unit) }, it) },
+      targetWaterG = when {
+        // El rendimiento objetivo del espresso; `null` si no se fijó.
+        frozenEspresso != null -> frozenEspresso.goal.yieldG
+        else -> frozenScaleless?.amounts?.waterG ?: plan?.let { targetWaterG(target, dose?.let { d -> toGrams(d, unit) }, it) }
+      },
       scaleless = frozenScaleless != null,
       plannedDoseG = frozenScaleless?.amounts?.doseG,
       countdownS = countdownRemaining,
+      espresso = frozenEspresso?.let { EspressoUi(shot.phase, it.doseG, it.goal, shot.firstDropMs) },
     )
   }
 
@@ -526,6 +579,8 @@ class ScaleSessionManager(
       prefill = base.prefill,
       sourceGrind = base.sourceGrind,
       preferredGrinderId = base.preferredGrinderId,
+      // El rendimiento sigue a la dosis (D26); el rango de tiempo no se escala.
+      espresso = base.espresso?.let { goal -> if (factor == 1.0) goal else goal.copy(yieldG = goal.yieldG?.times(factor)) },
     )
     memoBase = base
     memoDoseG = doseG
@@ -534,6 +589,7 @@ class ScaleSessionManager(
   }
 
   private fun alertStage() {
+    if (espressoOpen) return
     val state = _ui.value
     val t0 = state.brew.t0MonoMs.takeIf { state.brew.phase is BrewPhase.Active }
     val stage = alerts.update(t0, state.target?.curve, t0?.let { clock() - it })
@@ -557,27 +613,66 @@ class ScaleSessionManager(
         BrewEffect.StartTimer -> ScaleCommands.startTimer()
         BrewEffect.PauseTimer -> ScaleCommands.pauseTimer()
         BrewEffect.ResetTimer -> ScaleCommands.resetTimer()
-        is BrewEffect.Finished -> null
+        is BrewEffect.Finished, is BrewEffect.Cancelled, BrewEffect.YieldAlert -> null
       }
     }
     val finished = effects.filterIsInstance<BrewEffect.Finished>()
     // La sesión terminó: la compuerta se cierra, así una tara o un vertido en el resumen no la rearma (D16).
     if (finished.isNotEmpty()) armed = false
+    if (effects.any { it is BrewEffect.YieldAlert }) notifier.yieldAlert()
+    // La sesión acabó (o se canceló): un vertido simulado que sigue no debe armar ni empezar la siguiente.
+    if (finished.isNotEmpty() || effects.any { it is BrewEffect.Cancelled }) stopSimulatedPour()
     finished.forEach { save(it.brew) }
     if (frames.isNotEmpty()) send(frames)
+    effects.firstNotNullOfOrNull { it as? BrewEffect.Cancelled }?.takeIf { espressoOpen }?.let { cancelShot(it.reason) }
+  }
+
+  /**
+   * El shot se canceló (sin gotas en 60 s, o Terminar antes de ellas; D25): la sesión se cierra sin guardar, como
+   * [discardSession], y [ScaleUiState.cancelledShot] avisa a las pantallas. Solo [CancelReason.NO_DROPS] lleva aviso.
+   */
+  private fun cancelShot(reason: CancelReason) {
+    val at = clock()
+    armed = false
+    prep = null
+    sessionPlan = null
+    forgetFrozen()
+    closeEspresso()
+    session.setDoseGrams(null)
+    publish { it.copy(dose = null, cancelledShot = CancelledShot(at, noDrops = reason == CancelReason.NO_DROPS)) }
+  }
+
+  /** Cierra la sesión de espresso: el gestor vuelve a publicar la `BrewSession`. */
+  private fun closeEspresso() {
+    espressoOpen = false
+    espressoFrozen = null
+    espresso.reset()
+  }
+
+  /** La conexión se perdió estando `Ready`: los efectos de la sesión abierta, del tipo que sea. */
+  private fun onConnectionLost(): List<BrewEffect> {
+    if (!espressoOpen) return session.onDisconnected(clock())
+    // Sin gotas todavía no hay shot que guardar: vuelve a armarse y el paso previo vuelve a la tara, sin aviso (D25).
+    if (espresso.state.phase == EspressoPhase.PUMPING) {
+      espresso.reset()
+      return emptyList()
+    }
+    return espresso.onDisconnected(clock())
   }
 
   private fun save(brew: FinishedBrew) {
     val ui = _ui.value
     // El objetivo congelado de esta sesión, no el que `ui.target` ya sigue desde `Finished`.
-    val frozen = sessionTarget?.takeIf { frozenFor == brew.t0MonoMs }
+    val shot = espressoFrozen.takeIf { espressoOpen }
+    val frozen = if (shot != null) shot.target else sessionTarget?.takeIf { frozenFor == brew.t0MonoMs }
     val used = frozen?.let {
       UsedTarget(
         type = it.type,
         id = it.key.refId,
         name = it.name,
-        curve = it.curve,
-        fit = brewFit(brew.samples, brew.summary.totalTimeMs, it.curve, targetConfig),
+        // Un espresso no se mide contra una curva (D27).
+        curve = it.curve.takeIf { shot == null },
+        fit = if (shot == null) brewFit(brew.samples, brew.summary.totalTimeMs, it.curve, targetConfig) else null,
         key = it.key.refKey,
       )
     }
@@ -593,15 +688,25 @@ class ScaleSessionManager(
       simulated = if (scaleless) false else ui.isSimulated,
       target = used,
       // La molienda es la de "Moler con", no la de la referencia (D24).
-      details = if (frozen == null && usedGrind == null) null else (frozen?.prefill ?: BrewDetails()).copy(grind = usedGrind),
+      details = when {
+        // Sin esto, un espresso libre se guardaría sin método (D27).
+        shot != null -> (frozen?.prefill ?: BrewDetails()).copy(grind = usedGrind, method = BrewMethod.ESPRESSO)
+        frozen == null && usedGrind == null -> null
+        else -> (frozen?.prefill ?: BrewDetails()).copy(grind = usedGrind)
+      },
       coffee = usedCoffee?.let { UsedCoffee(it.id, it.name) },
       scaleless = scaleless,
+      espresso = shot?.goal,
     )
     val generation = saveGeneration.incrementAndGet()
     _ui.update {
       it.copy(
         savedBrew = SavedBrew.Saving,
-        lastFit = used?.takeUnless { scaleless }?.let { u -> SessionFit(u.name, u.curve, u.fit) },
+        lastFit = used?.takeUnless { scaleless }?.let { u ->
+          val curve = u.curve
+          val fit = u.fit
+          if (curve != null && fit != null) SessionFit(u.name, curve, fit) else null
+        },
         lastBrew = LastBrew(startedAt, usedCoffee),
       )
     }
@@ -661,9 +766,12 @@ class ScaleSessionManager(
   /** Cierra la conexión actual, si hay; los comandos del temporizador no se envían: la conexión se cierra justo después. */
   private fun closeConnection() {
     val current = connection.value ?: return
-    val finished = session.finish(clock()).filterIsInstance<BrewEffect.Finished>()
+    val effects = if (espressoOpen) espresso.finish(clock()) else session.finish(clock())
+    val finished = effects.filterIsInstance<BrewEffect.Finished>()
     if (finished.isNotEmpty()) armed = false
     finished.forEach { save(it.brew) }
+    // Sin gotas, el shot se cancela (no hay nada que guardar); el temporizador no se pausa: la conexión se cierra ya.
+    effects.firstNotNullOfOrNull { it as? BrewEffect.Cancelled }?.takeIf { espressoOpen }?.let { cancelShot(it.reason) }
     connection.value = null
     current.disconnect()
     if (!scaleless) stopCountdown()
@@ -685,20 +793,49 @@ class ScaleSessionManager(
    * la dosis se da por hecho (D24). Se ignora con una sesión `Active`.
    */
   fun startSession(plan: BrewPlan) {
-    if (session.state.phase is BrewPhase.Active || timed.state.phase is BrewPhase.Active) return
+    if (session.state.phase is BrewPhase.Active || timed.state.phase is BrewPhase.Active || shotActive) return
     stopCountdown()
     clearScaleless()
     session.reset()
+    closeEspresso()
     armed = false
     forgetFrozen()
     sessionPlan = plan
-    val objective = _ui.value.target?.let { it.scaledDoseG ?: it.nominalDoseG } ?: plan.doseG
-    val knownDoseG = _ui.value.dose?.let { toGrams(it, _ui.value.unit) }
-    // Otra dosis distinta de la de los granos (capturada, recapturada o borrada) ya no es la de "Pesar granos".
-    val fromBeans = knownDoseG != null && beanDoseG?.let { abs(it - knownDoseG) < SAME_DOSE_G } == true
-    prep = PrepFlow(objective).also { flow -> flow.start(knownDoseG, fromBeans) }
-    if (_ui.value.savedBrew != null) saveGeneration.incrementAndGet()
-    publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null) }
+    val state = _ui.value
+    val target = state.target
+    val knownDoseG = state.dose?.let { toGrams(it, state.unit) }
+    // Una sesión es de espresso si lo es la receta elegida o, sin receta, la entrada libre (D22).
+    val goal = if (target != null) target.espresso else plan.espresso
+    if (goal != null) {
+      // Un espresso no captura la dosis (§3.2): la de "Pesar granos", si no la de la receta escalada y si no la del plan.
+      val doseG = knownDoseG ?: target?.let { it.scaledDoseG ?: it.nominalDoseG } ?: plan.doseG
+      espressoFrozen = EspressoFrozen(target, goal, doseG)
+      espressoOpen = true
+      prep = PrepFlow(doseG).also { flow -> flow.startEspresso() }
+    } else {
+      val objective = target?.let { it.scaledDoseG ?: it.nominalDoseG } ?: plan.doseG
+      // Otra dosis distinta de la de los granos (capturada, recapturada o borrada) ya no es la de "Pesar granos".
+      val fromBeans = knownDoseG != null && beanDoseG?.let { abs(it - knownDoseG) < SAME_DOSE_G } == true
+      prep = PrepFlow(objective).also { flow -> flow.start(knownDoseG, fromBeans) }
+    }
+    if (state.savedBrew != null) saveGeneration.incrementAndGet()
+    publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null, cancelledShot = null) }
+  }
+
+  /**
+   * "Iniciar" de un espresso con báscula (SPEC-015): se pulsa al activar la bomba y `t0` es ese instante. No pasa por la
+   * cuenta regresiva (D24): desplazaría `t0` y el tiempo hasta las primeras gotas. Solo con la sesión armada.
+   */
+  fun startShot() {
+    if (!espressoOpen || !armed || espresso.state.phase != EspressoPhase.ARMED) return
+    val effects = espresso.start(clock())
+    publish()
+    handle(effects)
+  }
+
+  /** Preparar ya mostró el aviso del shot cancelado. */
+  fun acknowledgeCancelledShot() {
+    if (_ui.value.cancelledShot != null) publish { it.copy(cancelledShot = null) }
   }
 
   /**
@@ -711,11 +848,34 @@ class ScaleSessionManager(
       endScalelessSession()
       return
     }
+    if (espressoOpen) {
+      endEspressoSession()
+      return
+    }
     if (session.state.phase is BrewPhase.Active) handle(session.finish(clock()))
     val finished = session.state.phase is BrewPhase.Finished
     armed = false
     prep = null
     sessionPlan = null
+    if (finished) {
+      session.setDoseGrams(null)
+      publish { it.copy(dose = null) }
+    } else {
+      publish()
+    }
+  }
+
+  /** [endSession] de la sesión de espresso: un shot en marcha se termina y se guarda; sin gotas, se cancela. */
+  private fun endEspressoSession() {
+    if (shotActive) handle(espresso.finish(clock()))
+    // Si el shot se canceló, `cancelShot` ya cerró la sesión.
+    if (!espressoOpen) return
+    val finished = espresso.state.phase == EspressoPhase.FINISHED
+    armed = false
+    prep = null
+    sessionPlan = null
+    forgetFrozen()
+    closeEspresso()
     if (finished) {
       session.setDoseGrams(null)
       publish { it.copy(dose = null) }
@@ -734,13 +894,15 @@ class ScaleSessionManager(
       discardScalelessSession()
       return
     }
-    val effects = session.discard(clock())
+    val effects = if (espressoOpen) espresso.discard() else session.discard(clock())
+    closeEspresso()
     armed = false
     prep = null
     sessionPlan = null
     forgetFrozen()
     session.setDoseGrams(null)
     publish { it.copy(dose = null) }
+    stopSimulatedPour()
     handle(effects)
   }
 
@@ -756,6 +918,15 @@ class ScaleSessionManager(
         endSession()
         startScalelessSession(plan)
       }
+      return
+    }
+    if (espressoOpen) {
+      when (espresso.state.phase) {
+        EspressoPhase.PUMPING, EspressoPhase.EXTRACTING -> return
+        EspressoPhase.FINISHED -> endSession()
+        EspressoPhase.ARMED, EspressoPhase.CANCELLED -> clearDose()
+      }
+      startSession(plan)
       return
     }
     when (session.state.phase) {
@@ -780,13 +951,19 @@ class ScaleSessionManager(
   /**
    * "Empezar sin báscula" (SPEC-007): abre la sesión cronometrada en `Armed`, sin pasos previos. Congela el objetivo, el
    * café y la molienda y las cantidades del plan (D3). Se ignora con una sesión `Active`, sea del tipo que sea.
+   *
+   * Un espresso no se prepara sin báscula (SPEC-015, revisión 2): si la sesión sería de espresso (la regla de
+   * [startSession]: la referencia elegida o, sin ella, la entrada libre), no abre nada, sin error ni aviso.
    */
   fun startScalelessSession(plan: BrewPlan) {
-    if (session.state.phase is BrewPhase.Active || timed.state.phase is BrewPhase.Active) return
+    if (session.state.phase is BrewPhase.Active || timed.state.phase is BrewPhase.Active || shotActive) return
     val state = _ui.value
+    val reference = state.target
+    if ((if (reference != null) reference.espresso else plan.espresso) != null) return
     stopCountdown()
     stopScalelessTicker()
     session.reset()
+    closeEspresso()
     armed = false
     prep = null
     forgetFrozen()
@@ -798,7 +975,7 @@ class ScaleSessionManager(
     scaleless = true
     sessionPlan = plan
     if (state.savedBrew != null) saveGeneration.incrementAndGet()
-    publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null) }
+    publish { it.copy(savedBrew = null, lastFit = null, lastBrew = null, cancelledShot = null) }
   }
 
   /** "Empezar timer": tras la cuenta regresiva, la sesión sin báscula pasa a `Active` y arranca su reloj. */
@@ -1119,7 +1296,11 @@ class ScaleSessionManager(
 
   /** Botón "Terminar" de la gráfica. */
   fun finishBrew() {
-    val effects = if (scaleless) timed.finish(clock()) else session.finish(clock())
+    val effects = when {
+      espressoOpen -> espresso.finish(clock())
+      scaleless -> timed.finish(clock())
+      else -> session.finish(clock())
+    }
     publish()
     handle(effects)
   }
@@ -1158,6 +1339,15 @@ class ScaleSessionManager(
     scope.launch { sim.simulatePour(curve, mode) }
   }
 
+  /**
+   * Con la báscula simulada, el vertido guionizado acaba con la sesión (defecto 5 de la enmienda 1): si siguiera, el
+   * peso subiría bajo el resumen y armaría un shot espurio en la sesión siguiente. Solo existe en las builds de depuración.
+   */
+  private fun stopSimulatedPour() {
+    val sim = connection.value as? SimulatedScaleConnection ?: return
+    scope.launch { sim.stopPour() }
+  }
+
   private fun send(frame: Frame) = send(listOf(frame))
 
   /** Envía las tramas en orden. Si una falla, el error va a [errors] y se sigue con la siguiente. */
@@ -1188,6 +1378,8 @@ class ScaleSessionManager(
     val sourceGrind: GrindSetting? = null,
     /** El molino que Preparar preselecciona al moler (SPEC-012). */
     val preferredGrinderId: Long? = null,
+    /** El objetivo de espresso (SPEC-015, D26); `null` en un filtrado. Sin escalar. */
+    val espresso: EspressoTarget? = null,
   )
 
   private sealed interface Resolution {
@@ -1210,7 +1402,16 @@ class ScaleSessionManager(
       waterTempC = recipe.waterTempC,
     )
     return Resolution.Resolved(
-      TargetBase(key, ReferenceType.RECIPE, recipe.name, TargetCurve.fromRecipe(recipe), recipe.doseG, prefill, recipe.grind),
+      TargetBase(
+        key = key,
+        type = ReferenceType.RECIPE,
+        name = recipe.name,
+        curve = TargetCurve.fromRecipe(recipe),
+        nominalDoseG = recipe.doseG,
+        prefill = prefill,
+        sourceGrind = recipe.grind,
+        espresso = espressoTarget(recipe),
+      ),
     )
   }
 
@@ -1233,12 +1434,18 @@ class ScaleSessionManager(
         prefill = prefill,
         sourceGrind = recipe.grind,
         preferredGrinderId = target.preferredGrinderId,
+        espresso = espressoTarget(recipe),
       ),
     )
   }
 
+  /** El objetivo de una receta de espresso: su rendimiento (si lo hay) y su rango de tiempo; `null` en un filtrado. */
+  private fun espressoTarget(recipe: Recipe): EspressoTarget? = recipe.takeIf { it.isEspresso }
+    ?.let { EspressoTarget(it.totalWaterG.takeIf { g -> g > 0 }, it.shotTimeMinS, it.shotTimeMaxS) }
+
   private fun resolveBrew(key: ReferenceKey.Brew, record: BrewRecord?): Resolution {
     if (record == null) return Resolution.Removed
+    if (record.entity.method == BrewMethod.ESPRESSO) return resolveEspressoBrew(key, record)
     val curve = if (record.curveError) {
       null
     } else {
@@ -1254,6 +1461,29 @@ class ScaleSessionManager(
     )
     val name = entity.name ?: formatBrewDateTime(entity.startedAtEpochMs)
     return Resolution.Resolved(TargetBase(key, ReferenceType.BREW, name, curve, entity.doseG, prefill, entity.toGrindSetting()))
+  }
+
+  /**
+   * Repetir un espresso del historial: su objetivo es el rendimiento que dio y el rango que se había fijado (D26), sin
+   * leer las muestras. Como el de una receta, un espresso sin rendimiento no tiene objetivo de rendimiento.
+   */
+  private fun resolveEspressoBrew(key: ReferenceKey.Brew, record: BrewRecord): Resolution {
+    val entity = record.entity
+    val prefill = BrewDetails(method = entity.method, methodOther = entity.methodOther, waterTempC = entity.waterTempC)
+    val name = entity.name ?: formatBrewDateTime(entity.startedAtEpochMs)
+    val goal = EspressoTarget(entity.totalWaterG.takeIf { it > 0 }, entity.targetTimeMinS, entity.targetTimeMaxS)
+    return Resolution.Resolved(
+      TargetBase(
+        key = key,
+        type = ReferenceType.BREW,
+        name = name,
+        curve = TargetCurve.espresso(entity.totalWaterG),
+        nominalDoseG = entity.doseG,
+        prefill = prefill,
+        sourceGrind = entity.toGrindSetting(),
+        espresso = goal,
+      ),
+    )
   }
 
   companion object {

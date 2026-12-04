@@ -49,6 +49,32 @@ internal fun Chart(
 }
 
 /**
+ * La gráfica de un espresso (SPEC-015): la extracción con sus ejes propios y, en [overlay], el rendimiento objetivo, el
+ * rango de tiempo y las primeras gotas. No tiene estabilidad ni curva objetivo.
+ */
+@Composable
+internal fun EspressoChart(
+  samples: List<BrewSample>,
+  unit: WeightUnit,
+  overlay: EspressoOverlay,
+  modifier: Modifier = Modifier,
+  fillHeight: Boolean = false,
+) {
+  val last = samples.lastOrNull { it.valid }
+  val description = "${stringResource(R.string.espresso_chart_title)}: ${formatNumber(fromGrams(last?.waterG ?: 0.0, unit), unit)} ${unit.symbol}"
+  BrewChart(
+    samples = samples,
+    unit = unit,
+    waterUnitLabel = unit.symbol,
+    flowUnitLabel = stringResource(R.string.scale_flow_value, unit.symbol),
+    description = description,
+    modifier = modifier,
+    fillHeight = fillHeight,
+    espresso = overlay,
+  )
+}
+
+/**
  * Solo la curva objetivo, en gramos y sin eje de flujo: el detalle de una preparación sin báscula (SPEC-007), que no tiene
  * muestras. Su descripción accesible es la del objetivo ("Objetivo: X g en mm:ss").
  */

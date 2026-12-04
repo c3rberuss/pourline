@@ -57,10 +57,15 @@ object RecipeShareCodec {
   internal fun encode(recipe: Recipe, grinder: Grinder?, maxLength: Int): EncodedRecipe? =
     (encodeResult(recipe, grinder, maxLength) as? EncodeResult.Encoded)?.encoded
 
-  /** Valida primero: una receta inválida y además larga es `Invalid`. Después prueba [trimPlans] en orden y se queda con el primero que cabe. */
+  /**
+   * Valida primero: una receta inválida y además larga es `Invalid`. Una receta de espresso nunca se codifica (SPEC-015
+   * §3.5), así que también es `Invalid`.
+   *
+   * Después prueba [trimPlans] en orden y se queda con el primero que cabe.
+   */
   internal fun encodeResult(recipe: Recipe, grinder: Grinder?, maxLength: Int): EncodeResult {
     val ordered = recipe.copy(stages = recipe.stages.sortedBy { it.startMs })
-    if (RecipeValidator.validate(ordered).isNotEmpty()) return EncodeResult.Invalid
+    if (ordered.isEspresso || RecipeValidator.validate(ordered).isNotEmpty()) return EncodeResult.Invalid
     for (plan in trimPlans(ordered)) {
       val payload = encodePayload(ordered, grinder, plan)
       val uri = uriFor(payload.bytes)

@@ -1,12 +1,15 @@
 package dev.josueamaya.pourline.ui.history
 
 import dev.josueamaya.pourline.brew.GRAMS_PER_OUNCE
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.history.BrewRecord
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.session.brewRecord
 import dev.josueamaya.pourline.session.rampSamples
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompareRowsTest {
@@ -17,7 +20,8 @@ class CompareRowsTest {
 
   @Test
   fun `rows come in the displayed order`() {
-    assertEquals(CompareMetric.entries, compareRows(a, b).map { it.metric })
+    // El rendimiento solo sale al comparar dos espressos.
+    assertEquals(CompareMetric.entries - CompareMetric.YIELD, compareRows(a, b).map { it.metric })
   }
 
   @Test
@@ -91,5 +95,42 @@ class CompareRowsTest {
     }
     // El resto sale de las columnas y sigue ahí.
     assertEquals(120_000.0, rows.of(CompareMetric.TOTAL_TIME).b!!, 0.0)
+  }
+
+  private fun espresso(id: Long, doseG: Double, yieldG: Double, totalMs: Long) = brewRecord(
+    id = id,
+    doseG = doseG,
+    samples = rampSamples(totalMs = totalMs, totalG = yieldG),
+  ).let { it.copy(entity = it.entity.copy(method = BrewMethod.ESPRESSO)) }
+
+  @Test
+  fun `two espressos compare yield without stability or pours`() {
+    val x = espresso(1, doseG = 18.0, yieldG = 36.0, totalMs = 27_000)
+    val y = espresso(2, doseG = 18.0, yieldG = 40.0, totalMs = 30_000)
+    assertTrue(bothEspresso(x, y))
+
+    val rows = compareRows(x, y)
+
+    assertEquals(
+      listOf(CompareMetric.TOTAL_TIME, CompareMetric.YIELD, CompareMetric.DOSE, CompareMetric.RATIO, CompareMetric.AVG_FLOW, CompareMetric.MAX_FLOW),
+      rows.map { it.metric },
+    )
+    rows.of(CompareMetric.YIELD).let {
+      assertEquals(36.0, it.a!!, 1e-9)
+      assertEquals(40.0, it.b!!, 1e-9)
+      assertEquals(4.0, it.diff!!, 1e-9)
+    }
+    assertEquals(3_000.0, rows.of(CompareMetric.TOTAL_TIME).diff!!, 0.0)
+    assertEquals(40.0 / 18 - 36.0 / 18, rows.of(CompareMetric.RATIO).diff!!, 1e-9)
+  }
+
+  @Test
+  fun `an espresso against a filter keeps the filter rows`() {
+    val shot = espresso(1, doseG = 18.0, yieldG = 36.0, totalMs = 27_000)
+    assertFalse(bothEspresso(shot, a))
+    assertFalse(bothEspresso(a, shot))
+    assertFalse(bothEspresso(a, b))
+    assertEquals(CompareMetric.entries - CompareMetric.YIELD, compareRows(shot, a).map { it.metric })
+    assertEquals(CompareMetric.entries - CompareMetric.YIELD, compareRows(a, shot).map { it.metric })
   }
 }

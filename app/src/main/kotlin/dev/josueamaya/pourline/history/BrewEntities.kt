@@ -96,6 +96,15 @@ data class BrewEntity(
   val grindLabel: String? = null,
   /** Preparada sin báscula (SPEC-007): sin curva, flujo ni estabilidad; la dosis y el agua son las del plan. */
   @ColumnInfo(defaultValue = "0") val scaleless: Boolean = false,
+  // Espresso (SPEC-015). Todo `null` en un filtrado y en las preparaciones anteriores a la versión 9.
+  /** Tiempo desde t0 hasta las primeras gotas. */
+  val firstDropMs: Long? = null,
+  /** Segundos de preinfusión configurados en la máquina, escritos a mano. */
+  val preinfusionS: Int? = null,
+  /** El objetivo congelado al empezar, para dibujarlo en el detalle. */
+  val targetYieldG: Double? = null,
+  val targetTimeMinS: Int? = null,
+  val targetTimeMaxS: Int? = null,
 )
 
 /** Muestras y vertidos codificados con [BrewCurveCodec]. 1:1 con [BrewEntity]. */
@@ -149,6 +158,8 @@ data class BrewListRow(
   val fitScore: Int?,
   val rating: Int?,
   val scaleless: Boolean = false,
+  /** El método de preparación; `null` sin método (cuenta como filtrado al comparar, SPEC-015). */
+  val method: BrewMethod? = null,
 )
 
 /** Fila de la lista. */
@@ -172,6 +183,8 @@ data class BrewListItem(
   val rating: Int?,
   /** Preparada sin báscula (SPEC-007). */
   val scaleless: Boolean = false,
+  /** El método de preparación; `null` sin método (SPEC-015). */
+  val method: BrewMethod? = null,
 )
 
 /** Detalle completo: la fila, la curva decodificada y el resumen reconstruido. */
