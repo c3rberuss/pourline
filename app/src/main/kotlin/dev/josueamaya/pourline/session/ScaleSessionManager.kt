@@ -413,6 +413,7 @@ class ScaleSessionManager(
         is PrepEffect.SetDripper -> {
           session.setDripper(effect.grams)
           session.addTareOffset(effect.tareOffsetG)
+          syncLiftTarget()
         }
         PrepEffect.Arm -> {
           armed = true
@@ -434,7 +435,11 @@ class ScaleSessionManager(
   private fun setSessionDose(grams: Double?) {
     session.setDoseGrams(grams)
     publish { it.copy(dose = grams?.let { g -> fromGrams(g, it.unit) }) }
+    syncLiftTarget()
   }
+
+  /** El agua objetivo (que sigue a la dosis) para que la sesión distinga un levantamiento temprano (SPEC-014). */
+  private fun syncLiftTarget() = session.setTargetWater(_ui.value.targetWaterG)
 
   private fun onResolution(resolution: Resolution) {
     when (resolution) {

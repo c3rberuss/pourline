@@ -20,7 +20,9 @@ import kotlin.math.abs
  * una caída brusca de la lectura (al menos [BrewConfig.liftDropShare] del gotero más la dosis, desde la última lectura
  * estable o desde el máximo de los últimos [BrewConfig.liftStableMs]) que se mantenga estable [BrewConfig.liftStableMs].
  * Si la bebida que deja es válida (entre 0 y el agua vertida), termina con [FinishReason.DRIPPER_LIFTED] en el instante
- * de la caída y guarda la bebida. Con el gotero capturado la inactividad solo termina la sesión tras
+ * de la caída y guarda la bebida. Con el agua objetivo ([setTargetWater]) y menos de [BrewConfig.liftMinWaterShare] de
+ * ella vertida, la caída debe mantenerse [BrewConfig.liftEarlyStableMs]: levantar el gotero un momento a mitad de la
+ * preparación (para removerlo o mirar el lecho) no la termina. Con el gotero capturado la inactividad solo termina la sesión tras
  * [BrewConfig.dripperInactivityMs], como respaldo. Cada paso de la detección se informa a [onLift].
  */
 class BrewSession(
@@ -74,8 +76,21 @@ class BrewSession(
     }
   }
 
-  /** Una caída que puede ser el levantamiento: dónde empezó, el agua vertida antes y la ventana estable que la confirma. */
-  private class LiftCandidate(val startMs: Long, val waterBeforeG: Double, val window: StableWindow)
+  /**
+   * Una caída que puede ser el levantamiento: dónde empezó, el agua vertida antes y las ventanas estables que la
+   * confirman (la normal y la larga, para una caída lejos del agua objetivo).
+   */
+  private class LiftCandidate(val startMs: Long, val waterBeforeG: Double, val window: StableWindow, val longWindow: StableWindow) {
+    fun add(tMs: Long, weightG: Double) {
+      window.add(tMs, weightG)
+      longWindow.add(tMs, weightG)
+    }
+
+    fun clear() {
+      window.clear()
+      longWindow.clear()
+    }
+  }
 
   // Comunes a todas las fases.
   private var kind = Kind.ARMED
@@ -103,6 +118,9 @@ class BrewSession(
 
   // Levantamiento del gotero (SPEC-014).
   private var dripperG: Double? = null
+
+  /** El agua objetivo, en gramos; `null` si se desconoce (sin exigir más tiempo a un levantamiento temprano). */
+  private var targetWaterG: Double? = null
 
   /** Lo tarado después de tarar la jarra: 0 sin segunda tara; `null` si hubo una sin lectura válida previa (se desconoce). */
   private var tareOffsetG: Double? = 0.0
@@ -254,6 +272,11 @@ class BrewSession(
     resetLiftTracking(referenceG = if (kind == Kind.ACTIVE) baselineG else null)
   }
 
+  /** El agua objetivo de la preparación, en gramos, o `null` si se desconoce. Ver [BrewConfig.liftMinWaterShare]. */
+  fun setTargetWater(grams: Double?) {
+    targetWaterG = grams
+  }
+
   /**
    * Suma [grams] (la lectura válida anterior a una segunda tara) al desplazamiento de las taras. Con `null` el
    * desplazamiento pasa a desconocido hasta el siguiente [setDripper]: la bebida no se puede calcular.
@@ -311,6 +334,7 @@ class BrewSession(
     snapshot = emptyList()
     ignoreTimerReset = false
     dripperG = null
+    targetWaterG = null
     tareOffsetG = 0.0
     resetLiftTracking(referenceG = null)
     dirty = true
@@ -439,9 +463,12 @@ class BrewSession(
         // Un levantamiento justo tras verter, antes de que una ventana estable suba la referencia, se mide desde el máximo.
         referenceG = reference
         recentReadings.clear()
-        liftCandidate = LiftCandidate(tMs, lastValidWaterG ?: 0.0, StableWindow(config.liftToleranceG, config.liftStableMs)).also {
-          it.window.add(tMs, weightG)
-        }
+        liftCandidate = LiftCandidate(
+          tMs,
+          lastValidWaterG ?: 0.0,
+          StableWindow(config.liftToleranceG, config.liftStableMs),
+          StableWindow(config.liftToleranceG, config.liftEarlyStableMs),
+        ).also { it.add(tMs, weightG) }
         emitLift(LiftOutcome.CANDIDATE, tMs, weightG, thresholdG, waterBeforeG = lastValidWaterG ?: 0.0)
         storeDisturbed(tMs, waterG, flowGps)
         return true
@@ -453,7 +480,7 @@ class BrewSession(
 
     if (!valid) {
       // Gotero y jarra levantados juntos, o una lectura fuera de rango: la ventana estable empieza de nuevo.
-      candidate.window.clear()
+      candidate.clear()
       storeDisturbed(tMs, waterG, flowGps)
       return true
     }
@@ -468,17 +495,28 @@ class BrewSession(
       storeDisturbed(tMs, waterG, flowGps)
       return true
     }
-    candidate.window.add(tMs, weightG)
-    if (!candidate.window.stable) {
+    candidate.add(tMs, weightG)
+    // Lejos del agua objetivo, el gotero levantado un momento (para removerlo) no termina la preparación.
+    val target = targetWaterG
+    val nearEnd = target == null || candidate.waterBeforeG >= config.liftMinWaterShare * target
+    val confirming = if (nearEnd) candidate.window else candidate.longWindow
+    if (!confirming.stable) {
       storeDisturbed(tMs, waterG, flowGps)
       return true
     }
-    return confirmLift(candidate, tMs, thresholdG, dripper, waterG, flowGps)
+    return confirmLift(candidate, confirming.mean, tMs, thresholdG, dripper, waterG, flowGps)
   }
 
-  /** La ventana tras la caída es estable: decide si es el levantamiento (termina la sesión) o si se descarta. */
-  private fun confirmLift(candidate: LiftCandidate, tMs: Long, thresholdG: Double, dripper: Double, waterG: Double, flowGps: Double): Boolean {
-    val mean = candidate.window.mean
+  /** La ventana tras la caída es estable (con media [mean]): decide si es el levantamiento (termina la sesión) o si se descarta. */
+  private fun confirmLift(
+    candidate: LiftCandidate,
+    mean: Double,
+    tMs: Long,
+    thresholdG: Double,
+    dripper: Double,
+    waterG: Double,
+    flowGps: Double,
+  ): Boolean {
     val offset = tareOffsetG
     val beverage = offset?.let { roundOneDecimal(mean + it) }
     // Sin la lectura previa a una segunda tara la bebida no se conoce: la validez se estima con el gotero y la dosis.

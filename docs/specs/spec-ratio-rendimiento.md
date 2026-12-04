@@ -121,7 +121,10 @@ Regla, con `X = dripperG + (dosis ?: 0)`:
    (un levantamiento justo tras verter, antes de que la referencia estable se actualice). Su
    instante es `liftStartMs`.
 2. **Estable:** durante `liftStableMs` (2 s) las lecturas varían como mucho `liftToleranceG`
-   (0,3 g).
+   (0,3 g). Si el agua vertida antes de la caída es menor que `liftMinWaterShare` (80 %) del agua
+   objetivo, hacen falta `liftEarlyStableMs` (20 s): levantar el gotero un momento a mitad de la
+   preparación (para removerlo o mirar el lecho) no la termina. Sin agua objetivo conocida, bastan
+   2 s.
 3. **Bebida válida:** `bebida = lectura estable + tareOffsetG` (0 sin segunda tara). Debe cumplir
    `0 < bebida ≤ agua vertida + tolerancia`, donde el agua vertida es el `waterG` de la última
    muestra antes de la caída.
@@ -133,7 +136,9 @@ Regla, con `X = dripperG + (dosis ?: 0)`:
 
 Las lecturas posteriores a la caída no abren vertidos ni cuentan para la estabilidad del chorro.
 
-`BrewConfig` añade `liftDropShare = 0.7`, `liftStableMs = 2_000` y `liftToleranceG = 0.3`.
+`BrewConfig` añade `liftDropShare = 0.7`, `liftStableMs = 2_000`, `liftToleranceG = 0.3`,
+`liftMinWaterShare = 0.8`, `liftEarlyStableMs = 20_000` y `dripperInactivityMs = 300_000`. El
+gestor pasa el agua objetivo con `setTargetWater` al armar y cada vez que cambia la dosis.
 
 ### 3.4 Fin por inactividad
 
@@ -210,7 +215,8 @@ la DOT.
 - Paso del gotero saltado, «Empezar timer» antes de capturarlo, método fuera del alcance o sin
   método: no hay detección de levantamiento. La inactividad funciona como hoy y `beverageG = null`.
 - Gotero devuelto antes de 2 s estables (por ejemplo, para remover o mirar el lecho): se ignora la
-  caída y la sesión sigue.
+  caída y la sesión sigue. Antes del 80 % del agua objetivo, el gotero puede estar fuera hasta 20 s
+  sin terminar la sesión.
 - Gotero y jarra levantados juntos, o cualquier caída cuya bebida resulta ≤ 0 g o mayor que el
   agua vertida: no es levantamiento y la sesión sigue.
 - Segunda tara notificada por la báscula (en cualquier momento: antes del café, con el café o

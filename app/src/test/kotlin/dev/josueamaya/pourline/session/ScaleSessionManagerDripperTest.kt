@@ -174,6 +174,21 @@ class ScaleSessionManagerDripperTest {
   }
 
   @Test
+  fun `lifting the dripper for a few seconds during the bloom does not end the brew`() {
+    armedWithDripper()
+    repeat(5) { weight(115.0) }
+    var water = 0.0
+    repeat(90) {
+      water += 0.5
+      weight(115.0 + water, 5.0)
+    }
+    repeat(30) { weight(160.0) }
+    repeat(50) { weight(5.0) } // gotero levantado 5 s para removerlo
+    assertTrue(ui.brew.phase is BrewPhase.Active)
+    assertTrue(saver.calls.isEmpty())
+  }
+
+  @Test
   fun `with the dripper the tick does not end the brew by inactivity`() {
     armedWithDripper()
     repeat(5) { weight(115.0) }

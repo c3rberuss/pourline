@@ -802,6 +802,57 @@ class BrewSessionTest {
   }
 
   @Test
+  fun `lifting the dripper for a few seconds during the bloom does not end the brew`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.session.setTargetWater(250.0)
+    scale.pourAndDrain(grams = 45) // lectura 160
+    scale.lift(155.0) // gotero, café y 40 g de agua retenida: la jarra marca 5 g
+    scale.idle(5_000)
+    scale.assertActive(pouring = false)
+    // El gotero vuelve de golpe; la muestra del salto suma los 3 g restantes.
+    scale.grossG += 152.0
+    scale.sample(30.0)
+    scale.idle(3_000)
+    scale.pourAndDrain(grams = 205)
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(220.0, summary.beverageG!!, 0.0)
+    assertEquals(250.0, summary.totalWaterG, 0.1)
+    assertEquals(listOf(LiftOutcome.CANDIDATE, LiftOutcome.RETURNED, LiftOutcome.CANDIDATE, LiftOutcome.CONFIRMED), events.outcomes())
+  }
+
+  @Test
+  fun `a lift far from the target water needs 20 stable seconds`() {
+    val scale = dripperScale()
+    scale.session.setTargetWater(250.0)
+    scale.pourAndDrain(grams = 150) // el 60 % del objetivo
+    scale.lift(145.0)
+    scale.idle(19_900)
+    scale.assertActive(pouring = false)
+    scale.idle(200)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(120.0, summary.beverageG!!, 0.0)
+  }
+
+  @Test
+  fun `a lift from 80 percent of the target water is confirmed in 2 s`() {
+    val scale = dripperScale()
+    scale.session.setTargetWater(250.0)
+    scale.pourAndDrain(grams = 200)
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    assertEquals(FinishReason.DRIPPER_LIFTED, scale.finished.summary.reason)
+    assertEquals(170.0, scale.finished.summary.beverageG!!, 0.0)
+  }
+
+  @Test
   fun `a drop under 70 percent of dripper and dose is not a lift`() {
     val events = mutableListOf<LiftEvent>()
     val scale = dripperScale(events)

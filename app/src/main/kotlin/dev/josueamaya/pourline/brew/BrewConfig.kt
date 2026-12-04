@@ -33,6 +33,13 @@ data class BrewConfig(
   /** Variación máxima (g) de las lecturas dentro de una ventana estable del levantamiento. */
   val liftToleranceG: Double = 0.3,
   /**
+   * Agua vertida, como fracción del agua objetivo, desde la que un levantamiento se confirma con [liftStableMs]. Por
+   * debajo (p. ej. al remover el gotero en el bloom) necesita [liftEarlyStableMs].
+   */
+  val liftMinWaterShare: Double = 0.8,
+  /** Tiempo estable que confirma un levantamiento antes de [liftMinWaterShare] del agua objetivo. */
+  val liftEarlyStableMs: Long = 20_000,
+  /**
    * Con el gotero capturado, la inactividad solo termina la sesión tras este tiempo sin verter (o `autoFinishMs` si es
    * mayor): es el respaldo si no se detecta el levantamiento, más largo que cualquier drawdown.
    */
