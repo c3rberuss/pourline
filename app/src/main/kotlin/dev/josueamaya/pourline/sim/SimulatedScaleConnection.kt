@@ -109,6 +109,14 @@ class SimulatedScaleConnection : ScaleConnection {
     lock.withLock { grossGrams += grams }
   }
 
+  /** Solo existe en la simulación: levanta el gotero de golpe, así que el peso baja [grams] y se queda ahí. */
+  suspend fun liftDripper(grams: Double) {
+    lock.withLock {
+      grossGrams -= grams
+      flowGps = 0.0
+    }
+  }
+
   /**
    * Solo existe en la simulación: lanza un pour-over (bloom, pausa y vertido principal) sin
    * depender del temporizador. Se ignora si ya hay uno en curso.

@@ -46,6 +46,7 @@ import dev.josueamaya.pourline.settings.ReferenceStore
 import dev.josueamaya.pourline.sim.FollowMode
 import dev.josueamaya.pourline.sim.PourProfile
 import dev.josueamaya.pourline.sim.SimulatedScaleConnection
+import dev.josueamaya.pourline.sim.simulatedLiftGrams
 import dev.josueamaya.pourline.ui.history.formatBrewDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -1155,6 +1156,14 @@ class ScaleSessionManager(
   fun simulateAdd(grams: Double) {
     val sim = connection.value as? SimulatedScaleConnection ?: return
     scope.launch { sim.addWeight(grams) }
+  }
+
+  /** Levanta el gotero simulado: se quita su peso con el filtro y el café mojado (~3 veces la dosis). */
+  fun simulateLiftDripper() {
+    val sim = connection.value as? SimulatedScaleConnection ?: return
+    val state = prep?.state ?: return
+    val dripper = state.dripperG ?: return
+    scope.launch { sim.liftDripper(simulatedLiftGrams(dripper, state.doseG)) }
   }
 
   fun simulatePour(profile: PourProfile) {

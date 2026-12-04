@@ -83,6 +83,7 @@
     <!-- Simulación -->
     <string name="sim_pour_stable">Simular vertido estable</string>
     <string name="sim_pour_irregular">Simular vertido irregular</string>
+    <string name="sim_lift_dripper">Levantar gotero</string>
 
     <!-- Ajustes -->
     <string name="settings_title">Ajustes</string>

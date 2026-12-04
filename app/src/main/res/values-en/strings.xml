@@ -84,6 +84,7 @@
     <!-- Simulation -->
     <string name="sim_pour_stable">Simulate steady pour</string>
     <string name="sim_pour_irregular">Simulate uneven pour</string>
+    <string name="sim_lift_dripper">Lift dripper</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

@@ -8,6 +8,7 @@
 | Rama | `feat/beverage-yield`, desde `develop` (`e4c6dba`); el spec está en `4c2c5ad`. F0 trae `develop` (`4c7620f`) con un merge |
 | Módulos | `:app` (`history`, `brew`, `session`, `backup`, `recipe/share`, `grinder`, `sim`, `ui/session`, `ui/scale`, `ui/history`); `catalog/recipes.json`, `catalog/README.md`, `scripts/catalog_recipe.py`, `.claude/skills/receta-catalogo/SKILL.md`; `app/src/main/assets/grinders/catalog.json`. `:protocol` no cambia |
 | Base de datos | Room 8 → 9 (`brews.beverageG REAL`, nullable). Copia de seguridad: `FORMAT_VERSION` 2 → 3. Catálogo de molinos: `version` 2 → 3. Catálogo de recetas: `revision` 5 → 6, `schemaVersion` sigue en 1 |
+| Línea base (F0) | Tras `merge develop`: JVM 613 tests, 0 fallos. Instrumentados 172 tests, 1 fallo (`RealCatalogSeedTest`, porque el catálogo de molinos ya estaba en la versión 3). Lint: 0 errores, 20 warnings |
 | Preguntas del §6 del spec | Q1: valores por defecto del spec y calibración con logs `BrewLift` en la prueba con la DOT (D27). Q2: el paso 3 recaptura la dosis de los granos como el aumento sobre el gotero (D14). Q3: con la segunda tara medida por su lectura previa (P2), la bebida se calcula también sin dosis; `beverageG = null` solo si no hubo lectura válida antes de una tara (D26) |
 
 El orden va de dentro afuera: primero el método nuevo y los catálogos (F1 y F2), después el modelo de datos y la
@@ -184,7 +185,7 @@ necesita F7. F9 necesita F7 y F8. F10 necesita F3 y puede ir en paralelo con F5�
 | F5 | `BrewSession`: detección del levantamiento, segunda tara, inactividad y log | L | Hecha |
 | F6 | `PrepFlow` con gotero, efecto `SetDripper` y numeración de los pasos | M | Hecha |
 | F7 | Gestor: flujo por método, recaptura tras armar, log `BrewLift` y helpers de test | M | Hecha |
-| F8 | Báscula simulada: levantar el gotero | S | Pendiente |
+| F8 | Báscula simulada: levantar el gotero | S | Hecha |
 | F9 | Interfaz de la sesión, resumen, textos y tests instrumentados de la sesión | L | Pendiente |
 | F10 | Historial: la bebida en el detalle y en la edición | M | Pendiente |
 | F11 | Verificación: tests del spec, lint, E2E por adb, guía de la prueba con la DOT y aviso de fusión antes de alpha.5 | M | Pendiente |

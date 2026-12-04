@@ -284,6 +284,7 @@ fun SessionScreen(
           onAdd = session::simulateAdd,
           onPour = session::simulatePour,
           onFollow = session::simulateTargetPour,
+          onLiftDripper = if (ui.prep?.dripperG != null && phase is BrewPhase.Active) session::simulateLiftDripper else null,
         )
       } else {
         null
