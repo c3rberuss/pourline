@@ -78,6 +78,8 @@ data class BrewEditForm(
   /** Gramos, como se escriben; vacía si la preparación no tiene dosis. Solo cuenta con [scaleless]. */
   val dose: String = "",
   val water: String = "",
+  /** Gramos de bebida en la taza, como se escriben; vacía si no se pesó. Vale en toda preparación (SPEC-014 US-6). */
+  val beverage: String = "",
 ) {
   val tempResult: TempResult get() = parseWaterTemp(waterTemp)
 
@@ -88,7 +90,13 @@ data class BrewEditForm(
 
   val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
 
-  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid
+  /** Una bebida vacía vale (no se pesó); escrita, más de 0 y hasta 1000 g con un decimal. */
+  val beverageInvalid: Boolean get() = beverage.isNotBlank() && parseBrewWater(beverage) == null
+
+  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !beverageInvalid
+
+  /** El peso de la bebida escrito; `null` si está vacío o no vale. */
+  fun beverageG(): Double? = parseBrewWater(beverage)
 
   /** Las cantidades escritas; `null` sin báscula o si no valen. */
   fun amounts(): PlannedAmounts? {
@@ -117,7 +125,12 @@ data class BrewEditForm(
 
   companion object {
     /** Con [amounts] (solo en una preparación sin báscula) el formulario también edita la dosis y el agua. */
-    fun from(details: BrewDetails, coffee: CoffeeChoice = CoffeeChoice.None, amounts: PlannedAmounts? = null) = BrewEditForm(
+    fun from(
+      details: BrewDetails,
+      coffee: CoffeeChoice = CoffeeChoice.None,
+      amounts: PlannedAmounts? = null,
+      beverageG: Double? = null,
+    ) = BrewEditForm(
       name = details.name.orEmpty(),
       coffee = coffee,
       method = details.method,
@@ -129,6 +142,7 @@ data class BrewEditForm(
       scaleless = amounts != null,
       dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
       water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
+      beverage = beverageG?.let(::formatOneDecimal).orEmpty(),
     )
 
     /**

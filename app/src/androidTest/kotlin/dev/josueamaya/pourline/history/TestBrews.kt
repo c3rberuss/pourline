@@ -30,6 +30,7 @@ object TestBrews {
     reason: FinishReason = FinishReason.MANUAL,
     scored: Boolean = true,
     t0MonoMs: Long = 0,
+    beverageG: Double? = null,
   ): FinishedBrew {
     val random = Random(seed)
     val stepMs = 100L
@@ -53,7 +54,7 @@ object TestBrews {
       }
       t += stepMs
     }
-    val summary = summarize(samples, pours, totalMs, reason, doseG)
+    val summary = summarize(samples, pours, totalMs, reason, doseG, beverageG = beverageG)
     return FinishedBrew(t0MonoMs, samples, summary, doseG)
   }
 

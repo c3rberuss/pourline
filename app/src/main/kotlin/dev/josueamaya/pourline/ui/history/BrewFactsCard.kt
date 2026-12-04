@@ -45,6 +45,7 @@ fun BrewFactsCard(record: BrewRecord, coffee: CoffeeEntity?, onOpenCoffee: (Long
     }
     entity.doseG?.let { FactRow(stringResource(R.string.scale_dose), grams(it), "dose") }
     FactRow(stringResource(R.string.brew_summary_total_water), grams(entity.totalWaterG), "water")
+    entity.beverageG?.let { FactRow(stringResource(R.string.brew_summary_beverage), grams(it), "beverage") }
     entity.finalRatio?.let { FactRow(stringResource(R.string.scale_ratio), stringResource(R.string.scale_ratio_value, it), "ratio") }
     FactRow(stringResource(R.string.brew_summary_total_time), formatDuration(entity.totalTimeMs), "time")
     entity.rating?.let { rating ->

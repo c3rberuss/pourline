@@ -28,6 +28,7 @@ import dev.josueamaya.pourline.grinder.TestGrinders
 import dev.josueamaya.pourline.grinder.addGrinder
 import dev.josueamaya.pourline.grinder.grinderRepository
 import dev.josueamaya.pourline.grinder.toRows
+import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.brew.PlannedAmounts
 import dev.josueamaya.pourline.history.BrewDetails
 import dev.josueamaya.pourline.history.BrewMethod
@@ -485,5 +486,54 @@ class BrewDetailScreenTest {
     waitFor("brew_detail_facts")
     rule.onAllNodesWithTag("brew_detail_target_chart").assertCountEquals(0)
     rule.onAllNodesWithTag("brew_chart").assertCountEquals(0)
+  }
+
+  // --- Bebida (SPEC-014) ---
+
+  private fun seedWithBeverage(beverageG: Double?, reason: FinishReason = FinishReason.MANUAL): Long = runBlocking {
+    repository.save(
+      TestBrews.finished(totalMs = 60_000, reason = reason, beverageG = beverageG),
+      TestBrews.context(),
+    )
+  }
+
+  @Test
+  fun theBeverageShowsInTheFactsInBasicAndInTheSummaryInExpert() {
+    val id = seedWithBeverage(238.5, FinishReason.DRIPPER_LIFTED)
+    mode.value = ExperienceMode.BASIC
+    show(id)
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("brew_detail_facts").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithTag("brew_detail_facts_beverage").performScrollTo().assertTextContains("238.5", substring = true)
+    rule.onAllNodesWithTag("brew_summary_beverage").assertCountEquals(0)
+
+    rule.runOnUiThread { mode.value = ExperienceMode.EXPERT }
+
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("brew_summary").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithTag("brew_summary_beverage").performScrollTo().assertIsDisplayed()
+    rule.onAllNodesWithTag("brew_detail_facts_beverage").assertCountEquals(0)
+  }
+
+  @Test
+  fun withoutBeverageThereIsNoBeverageRow() {
+    val id = seedWithBeverage(null)
+    mode.value = ExperienceMode.BASIC
+    show(id)
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("brew_detail_facts").fetchSemanticsNodes().isNotEmpty() }
+    rule.onAllNodesWithTag("brew_detail_facts_beverage").assertCountEquals(0)
+
+    rule.runOnUiThread { mode.value = ExperienceMode.EXPERT }
+
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("brew_summary").fetchSemanticsNodes().isNotEmpty() }
+    rule.onAllNodesWithTag("brew_summary_beverage").assertCountEquals(0)
+  }
+
+  @Test
+  fun aDripperLiftedBrewShowsItsReasonInExpert() {
+    val id = seedWithBeverage(238.5, FinishReason.DRIPPER_LIFTED)
+    mode.value = ExperienceMode.EXPERT
+    show(id)
+
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("brew_summary").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNode(hasText(context.getString(R.string.brew_reason_dripper_lifted))).performScrollTo().assertIsDisplayed()
   }
 }

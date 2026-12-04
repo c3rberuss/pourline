@@ -221,4 +221,47 @@ class BrewEditFormTest {
     assertTrue(scaleless.copy(water = "260").isDirty(scaleless))
     assertFalse(scaleless.isDirty(scaleless))
   }
+
+  @Test
+  fun `an empty beverage is valid and saves null`() {
+    val form = BrewEditForm()
+    assertFalse(form.beverageInvalid)
+    assertTrue(form.isValid)
+    assertNull(form.beverageG())
+    assertNull(form.copy(beverage = "  ").beverageG())
+    assertFalse(form.copy(beverage = "  ").beverageInvalid)
+  }
+
+  @Test
+  fun `the beverage takes more than 0 and up to 1000 g with one decimal`() {
+    listOf("238", "238,5", "238.5", "0.1", "1000", " 120 ").forEach {
+      val form = BrewEditForm(beverage = it)
+      assertFalse("'$it'", form.beverageInvalid)
+      assertTrue("'$it'", form.isValid)
+    }
+    assertEquals(238.5, BrewEditForm(beverage = "238,5").beverageG()!!, 1e-9)
+    listOf("0", "-5", "1000.1", "1001", "238.55", "abc").forEach {
+      val form = BrewEditForm(beverage = it)
+      assertTrue("'$it'", form.beverageInvalid)
+      assertFalse("'$it'", form.isValid)
+      assertNull("'$it'", form.beverageG())
+    }
+  }
+
+  @Test
+  fun `the beverage loads with one decimal`() {
+    assertEquals("238.5", BrewEditForm.from(BrewDetails(), beverageG = 238.5).beverage)
+    assertEquals("238", BrewEditForm.from(BrewDetails(), beverageG = 238.0).beverage)
+    assertEquals("238.1", BrewEditForm.from(BrewDetails(), beverageG = 238.0512).beverage)
+    assertEquals("", BrewEditForm.from(BrewDetails(), beverageG = null).beverage)
+    assertTrue(BrewEditForm.from(BrewDetails(), beverageG = 238.0512).isValid)
+  }
+
+  @Test
+  fun `changing the beverage makes the form dirty`() {
+    val initial = BrewEditForm.from(BrewDetails(), beverageG = 238.0)
+    assertTrue(initial.copy(beverage = "240").isDirty(initial))
+    assertTrue(initial.copy(beverage = "").isDirty(initial))
+    assertFalse(initial.copy().isDirty(initial))
+  }
 }

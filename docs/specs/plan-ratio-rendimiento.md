@@ -187,7 +187,7 @@ necesita F7. F9 necesita F7 y F8. F10 necesita F3 y puede ir en paralelo con F5�
 | F7 | Gestor: flujo por método, recaptura tras armar, log `BrewLift` y helpers de test | M | Hecha |
 | F8 | Báscula simulada: levantar el gotero | S | Hecha |
 | F9 | Interfaz de la sesión, resumen, textos y tests instrumentados de la sesión | L | Hecha |
-| F10 | Historial: la bebida en el detalle y en la edición | M | Pendiente |
+| F10 | Historial: la bebida en el detalle y en la edición | M | Hecha |
 | F11 | Verificación: tests del spec, lint, E2E por adb, guía de la prueba con la DOT y aviso de fusión antes de alpha.5 | M | Pendiente |
 
 Cada fase deja `:app` compilando y sus tests en verde. Se compila y se prueba solo `:app`
