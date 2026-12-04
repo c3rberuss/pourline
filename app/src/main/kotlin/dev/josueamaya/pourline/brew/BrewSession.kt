@@ -138,7 +138,7 @@ class BrewSession(
       if (tMs >= config.maxDurationMs) {
         finishWith(FinishReason.MAX_DURATION, config.maxDurationMs)
       } else {
-        appendSample(tMs, weightG, flowGps, valid)
+        appendSample(tMs, weightG, flowGps, valid, inRange = !message.outOfRange)
       }
     } else if (updateRun(nowMs, weightG, flowGps, valid)) {
       if (kind == Kind.ARMED || rearmed) {
@@ -342,7 +342,7 @@ class BrewSession(
     resetLiftTracking(referenceG = baselineG)
 
     run.clear()
-    confirmation.forEach { appendSample(it.nowMs - t0, it.weightG, it.flowGps, valid = true) }
+    confirmation.forEach { appendSample(it.nowMs - t0, it.weightG, it.flowGps, valid = true, inRange = true) }
 
     dirty = true
     when (lastTimer) {
@@ -367,9 +367,10 @@ class BrewSession(
 
   // --- Sesión activa ---
 
-  private fun appendSample(tMs: Long, weightG: Double, flowGps: Double, valid: Boolean) {
+  /** [inRange]: la báscula no marcó la lectura fuera de rango (aunque sea negativa). */
+  private fun appendSample(tMs: Long, weightG: Double, flowGps: Double, valid: Boolean, inRange: Boolean) {
     val waterG = weightG - baselineG
-    if (trackLift(tMs, weightG, waterG, flowGps, valid)) return
+    if (trackLift(tMs, weightG, waterG, flowGps, inRange)) return
     closePourIfGap(tMs)
 
     // Tras devolver el gotero, el salto de peso no abre un vertido hasta que el flujo baje del umbral.
@@ -411,9 +412,15 @@ class BrewSession(
   /**
    * Sigue la lectura para detectar el levantamiento. Devuelve `true` si la lectura ya está tratada (es parte de una caída
    * o terminó la sesión) y [appendSample] no debe seguir.
+   *
+   * La validez se mide sobre la lectura respecto a la tara de la jarra (la lectura más [tareOffsetG]): tras una segunda
+   * tara con el gotero encima, la lectura al levantarlo es negativa y aun así es la bebida menos lo tarado. Solo es
+   * inválida una lectura fuera de rango o por debajo de la jarra vacía (jarra y gotero levantados juntos).
    */
-  private fun trackLift(tMs: Long, weightG: Double, waterG: Double, flowGps: Double, valid: Boolean): Boolean {
+  private fun trackLift(tMs: Long, weightG: Double, waterG: Double, flowGps: Double, inRange: Boolean): Boolean {
     val dripper = dripperG ?: return false
+    val offset = tareOffsetG
+    val valid = inRange && (offset == null || weightG + offset >= -config.negativeWeightToleranceG)
     val thresholdG = config.liftDropShare * (dripper + (doseG ?: 0.0))
     val candidate = liftCandidate
 

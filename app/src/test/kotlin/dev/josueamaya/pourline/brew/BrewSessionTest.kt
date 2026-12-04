@@ -906,6 +906,37 @@ class BrewSessionTest {
   }
 
   @Test
+  fun `with a heavy dripper tared on, the negative reading after the lift is still a lift`() {
+    val scale = FakeScale()
+    scale.idle(500)
+    scale.tare()
+    scale.grossG += 312.0 + 15.0 // gotero de cerámica y café
+    scale.idle(1_000)
+    scale.setDripper(312.0, 15.0)
+    scale.tare() // se taró con 327 g encima
+    scale.idle(500)
+    scale.pourAndDrain()
+    scale.lift(357.0) // la lectura baja de 250 a -107
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(220.0, summary.beverageG!!, 0.0)
+  }
+
+  @Test
+  fun `with a second tare, lifting jug and dripper together is still not a lift`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events, secondTare = true) // se taró con 115 g encima
+    scale.pourAndDrain()
+    scale.lift(415.0) // la jarra también: respecto a la jarra, -50 g
+    scale.idle(3_000)
+
+    scale.assertActive(pouring = false)
+    assertTrue(events.outcomes().isEmpty())
+  }
+
+  @Test
   fun `a tare during the pour adds the reading before it to the beverage`() {
     val scale = dripperScale()
     scale.pour(5.0, 20_000) // 100 g vertidos, lectura 215

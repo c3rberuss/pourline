@@ -214,8 +214,9 @@ la DOT.
   Si no hay una lectura válida previa a la tara, `beverageG = null`.
 - Dosis saltada sin segunda tara: la lectura tras levantar sigue siendo la bebida, porque la
   báscula se taró con la jarra sola. El umbral de caída usa solo `dripperG`.
-- Lecturas fuera de rango o negativas durante la caída (`valid = false`): no cuentan para la
-  ventana estable.
+- Lecturas fuera de rango, o por debajo de la jarra vacía (`lectura + tareOffsetG < -1 g`) durante
+  la caída: no cuentan para la ventana estable. Tras una segunda tara con el gotero encima, la
+  lectura al levantarlo es negativa y sí cuenta, porque `lectura + tareOffsetG` es la bebida.
 - Desconexión durante el drawdown: termina con `DISCONNECTED` como hoy y `beverageG = null`.
 - Duración máxima (15 min) sin levantar el gotero: termina con `MAX_DURATION` y `beverageG = null`.
 - Filtro enjuagado después de capturar el gotero: el agua del enjuague queda en la bebida
