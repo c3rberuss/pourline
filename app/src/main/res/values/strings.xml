@@ -346,6 +346,8 @@
     <string name="scale_device_no_response">La báscula no respondió</string>
     <string name="scale_device_busy">Hay una preparación en curso. Podrás cambiar la báscula cuando termine.</string>
     <string name="scale_device_actions">Acciones</string>
+    <string name="scale_device_power_off">Apagar báscula</string>
+    <string name="scale_device_powering_off">Apagando…</string>
     <string name="scale_device_forget">Olvidar esta báscula</string>
     <string name="scale_device_forget_title">¿Olvidar esta báscula?</string>
     <string name="scale_device_forget_text">Pourline se desconectará y no volverá a conectarse a ella sola.</string>
@@ -691,6 +693,7 @@
     <string name="scale_card_retry">Reintentar</string>
     <string name="scale_card_change">Cambiar báscula</string>
     <string name="scale_card_disconnected">%1$s desconectada</string>
+    <string name="scale_card_power_off">Apagar báscula</string>
     <string name="scale_card_disconnect">Desconectar</string>
     <string name="scale_card_menu">Opciones de la báscula</string>
     <string name="connect_title">Conectar báscula</string>

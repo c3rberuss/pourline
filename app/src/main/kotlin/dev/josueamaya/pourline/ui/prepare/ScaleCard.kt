@@ -46,6 +46,8 @@ class ScaleCardActions(
   val onConnect: () -> Unit,
   val onRetry: () -> Unit,
   val onDisconnect: () -> Unit,
+  /** "Apagar báscula": la apaga y desconecta. */
+  val onPowerOff: () -> Unit = {},
 )
 
 /** La tarjeta de báscula de Preparar: un estado con su acción (§3.3 y D12). */
@@ -79,7 +81,12 @@ fun ScaleCard(state: ScaleCardState, actions: ScaleCardActions, modifier: Modifi
         CardIcon(AntIcons.Scale)
         AntText(stringResource(R.string.scale_card_connected, state.name), Modifier.weight(1f))
         state.batteryPercent?.let { BatteryTag(it) }
-        ConnectedMenu(onChange = actions.onOpenSheet, onDisconnect = actions.onDisconnect)
+        ConnectedMenu(
+          onChange = actions.onOpenSheet,
+          onDisconnect = actions.onDisconnect,
+          // La simulada no se apaga: solo se desconecta.
+          onPowerOff = actions.onPowerOff.takeUnless { state.simulated },
+        )
       }
       is ScaleCardState.Failed -> {
         AntAlert(message = stringResource(R.string.scale_card_failed, state.name), type = AntStatus.Warning)
@@ -131,7 +138,7 @@ private fun CardButton(text: Int, tag: String, onClick: () -> Unit, type: AntBut
 }
 
 @Composable
-private fun ConnectedMenu(onChange: () -> Unit, onDisconnect: () -> Unit) {
+private fun ConnectedMenu(onChange: () -> Unit, onDisconnect: () -> Unit, onPowerOff: (() -> Unit)?) {
   var open by remember { mutableStateOf(false) }
   Box {
     AntIconButton(
@@ -149,6 +156,16 @@ private fun ConnectedMenu(onChange: () -> Unit, onDisconnect: () -> Unit) {
         },
         modifier = Modifier.testTag("scale_card_disconnect"),
       )
+      if (onPowerOff != null) {
+        DropdownMenuItem(
+          text = { androidx.compose.material3.Text(stringResource(R.string.scale_card_power_off), color = AntTheme.colors.text) },
+          onClick = {
+            open = false
+            onPowerOff()
+          },
+          modifier = Modifier.testTag("scale_card_power_off"),
+        )
+      }
       DropdownMenuItem(
         text = { androidx.compose.material3.Text(stringResource(R.string.scale_card_change), color = AntTheme.colors.text) },
         onClick = {

@@ -133,6 +133,10 @@ internal class ScaleDeviceController(
     _settings.update { it.copy(forgetting = forgetting) }
   }
 
+  fun setPoweringOff(poweringOff: Boolean) {
+    _settings.update { it.copy(poweringOff = poweringOff) }
+  }
+
   private fun ScaleDeviceSettings.withControl(control: DeviceControl, pending: Any?, error: SettingError?): ScaleDeviceSettings =
     when (control) {
       DeviceControl.SOUND -> copy(sound = sound.withChange(pending as Boolean?, error))

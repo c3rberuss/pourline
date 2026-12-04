@@ -154,8 +154,8 @@ private fun ConnectedContent(view: ScaleDeviceView.Connected, viewModel: ScaleDe
   var confirmingForget by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.testTag("scale_device_connected"), verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.base)) {
-    // `busy` también vale mientras se olvida la báscula: la nota solo explica la preparación en curso.
-    if (view.busy && !settings.forgetting) {
+    // `busy` también vale mientras se olvida o se apaga la báscula: la nota solo explica la preparación en curso.
+    if (view.busy && !settings.forgetting && !settings.poweringOff) {
       AntAlert(stringResource(R.string.scale_device_busy), Modifier.testTag("scale_device_busy"), type = AntStatus.Info)
     }
     AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.scale_device_info)) {
@@ -191,6 +191,15 @@ private fun ConnectedContent(view: ScaleDeviceView.Connected, viewModel: ScaleDe
       }
     }
     AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.scale_device_actions)) {
+      // La simulada no se apaga: solo se desconecta.
+      if (!view.simulated) {
+        AntButton(
+          stringResource(if (settings.poweringOff) R.string.scale_device_powering_off else R.string.scale_device_power_off),
+          viewModel::powerOff,
+          Modifier.fillMaxWidth().testTag("scale_device_power_off"),
+          enabled = enabled,
+        )
+      }
       AntButton(
         stringResource(R.string.scale_device_forget),
         { confirmingForget = true },

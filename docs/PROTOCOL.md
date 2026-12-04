@@ -241,7 +241,7 @@ L = lectura (`op 0x02`) · E = escritura (`op 0x03`) · N = la báscula lo notif
 | `0x07` | Sonido de botones | ✓ | ✓ | ✓ | Todos | On/off |
 | `0x08` | Modo y etapa | ✓ | ✓ | ✓ | Todos | Estándar, pour-over, espresso |
 | `0x09` | Tiempo de preinfusión | | | ✓ | ESPRO | Etapa + segundos |
-| `0x0B` | Apagado | | ? | ✓ | Todos | Aviso de apagado; la app oficial lo escribe vacío para apagar |
+| `0x0B` | Apagado | | ✓ | ✓ | Todos | Aviso de apagado; la app oficial lo escribe vacío para apagar |
 | `0x0C` | Nombre | ✓ | ✓ | | Todos | Texto UTF-8 |
 | `0x0D` | Tara | | ✓ | ✓ | Todos | Poner a cero |
 | `0x10` | Versión de firmware | ✓ | | | Todos | Texto |
@@ -353,7 +353,9 @@ Escrituras que usa la app oficial: `[2, 0]` (iniciar pour-over), `[2, 1]`, `[2, 
 
 - Notificación `[código]` cuando la báscula se apaga.
 - La app oficial la apaga con una escritura de payload vacío, `write(0x0B, [])`, y solo con la
-  báscula conectada. **Código, sin verificar.** Pourline no la envía.
+  báscula conectada. **Verificado con la DOT** (2026-12-04): la báscula se apaga.
+- Pourline la envía desde "Apagar báscula" (Mi báscula y el menú de la tarjeta de Preparar) con
+  `request(..., reread = false)` y, con cualquier resultado, desconecta sin reconexión automática.
 
 ### `0x0C` Nombre del dispositivo
 
@@ -470,13 +472,14 @@ A5 5A        cabecera
 | 10 | Qué representa el segundo `u16` de `0x16` (`normal_standby`) | Bajo: Pourline lo manda a `0` | Cambiar el auto-apagado desde la app oficial y comparar las lecturas |
 | 11 | Si olvidar (`0x1A`) deja la DOT lista para emparejarla de nuevo | Medio | Olvidar, borrar el vínculo en Android y volver a conectar |
 | 12 | Si el nombre nuevo (`0x0C`) aparece al volver a escanear | Bajo | Renombrar, apagar y escanear |
-| 13 | Efecto de `0x0B`, `0x19` y `0x1C` | Bajo: Pourline no los envía | Solo con una báscula de pruebas |
+| 13 | Efecto de `0x19` y `0x1C` (`0x0B` ya verificado: apaga la báscula) | Bajo: Pourline no los envía | Solo con una báscula de pruebas |
 
 La columna «Verificado» de la prueba con la DOT real queda vacía hasta que se haga:
 
 | # | Verificado con la DOT | Fecha | Resultado |
 |---|---|---|---|
-| 8 a 13 | No | | |
+| 13 (`0x0B`) | Sí | 2026-12-04 | `write(0x0B, [])` apaga la DOT |
+| 8 a 13 (resto) | No | | |
 
 ## 14. Cómo verificar con hardware
 

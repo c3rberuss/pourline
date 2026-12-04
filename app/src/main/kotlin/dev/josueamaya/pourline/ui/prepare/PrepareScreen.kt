@@ -152,6 +152,7 @@ fun PrepareScreen(
     onConnect = viewModel::connectLast,
     onRetry = viewModel::retry,
     onDisconnect = viewModel::disconnect,
+    onPowerOff = viewModel::powerOff,
   )
 
   Scaffold(

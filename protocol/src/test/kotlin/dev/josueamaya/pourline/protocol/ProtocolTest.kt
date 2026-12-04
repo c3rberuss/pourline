@@ -121,6 +121,11 @@ class ProtocolTest {
   }
 
   @Test
+  fun `power off is an empty write of 0x0B`() {
+    assertArrayEquals(hex("a5 5a 03 0b 00 00 65 31"), ScaleCommands.powerOff().encode())
+  }
+
+  @Test
   fun `the handshake also reads serial number, sound, sensitivity and standby time`() {
     val cmds = listOf(
       Cmd.BATTERY, Cmd.MODEL, Cmd.BREW_MODE, Cmd.TIMER, Cmd.PRECISION, Cmd.DEVICE_NAME, Cmd.WEIGHT_UNIT,
