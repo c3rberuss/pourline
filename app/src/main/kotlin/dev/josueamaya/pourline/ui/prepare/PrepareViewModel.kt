@@ -89,9 +89,10 @@ class PrepareViewModel(
   private val freeKind = MutableStateFlow(FreeKind.FILTER)
   private val espressoFree = MutableStateFlow(EspressoFreeInput())
 
+  // Sin báscula, la entrada libre es siempre de filtrado (D46); la elección se conserva para cuando vuelva «Con báscula».
   private val plan: Flow<BrewPlan> =
-    combine(defaults.defaultDoseG, defaults.defaultRatio, freeKind, espressoFree) { dose, ratio, kind, espresso ->
-      planOf(dose, ratio, kind, espresso)
+    combine(defaults.defaultDoseG, defaults.defaultRatio, freeKind, espressoFree, scaleMode.useScale) { dose, ratio, kind, espresso, useScale ->
+      planOf(dose, ratio, effectiveFreeKind(kind, useScale), espresso)
     }
 
   private val scaleSide: Flow<ScaleSide> =
@@ -102,7 +103,10 @@ class PrepareViewModel(
   private val free: Flow<Pair<FreeKind, EspressoFreeInput>> = combine(freeKind, espressoFree) { kind, input -> kind to input }
 
   val ui: StateFlow<PrepareUiState> = combine(manager.ui, scaleSide, environment, plan, free) { scale, side, env, brewPlan, free ->
-    build(scale, side.target, side.remembered, env.first, env.second, brewPlan, side.useScale, side.beanWeighs, free.first, free.second)
+    build(
+      scale, side.target, side.remembered, env.first, env.second, brewPlan, side.useScale, side.beanWeighs,
+      effectiveFreeKind(free.first, side.useScale), free.second,
+    )
   }.stateIn(
     viewModelScope,
     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -112,10 +116,15 @@ class PrepareViewModel(
       memory.lastScale.value,
       permissions.value,
       bluetooth.enabled.value,
-      planOf(defaults.defaultDoseG.value, defaults.defaultRatio.value, freeKind.value, espressoFree.value),
+      planOf(
+        defaults.defaultDoseG.value,
+        defaults.defaultRatio.value,
+        effectiveFreeKind(freeKind.value, scaleMode.useScale.value),
+        espressoFree.value,
+      ),
       scaleMode.useScale.value,
       manager.beanWeighs.value,
-      freeKind.value,
+      effectiveFreeKind(freeKind.value, scaleMode.useScale.value),
       espressoFree.value,
     ),
   )

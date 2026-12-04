@@ -1,5 +1,9 @@
 package dev.josueamaya.pourline.ui.prepare
 
+import dev.josueamaya.pourline.history.BrewListItem
+import dev.josueamaya.pourline.history.BrewMethod
+import dev.josueamaya.pourline.protocol.WeightUnit
+import dev.josueamaya.pourline.recipe.RecipeListItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -130,22 +134,74 @@ class FreeBrewInputTest {
     assertEquals(dev.josueamaya.pourline.brew.EspressoTarget(null, null, null), input.target)
   }
 
+  // --- Espresso solo con báscula (SPEC-015, revisión 2) ---
+
   @Test
-  fun `scaleless espresso can start with a valid free input`() {
-    assertTrue(canStartScaleless(hasTarget = false, doseText = "18", ratioText = "", espresso = true, yieldText = "36", timeMinText = "25", timeMaxText = "30"))
-    assertTrue(canStartScaleless(hasTarget = false, doseText = "18", ratioText = "", espresso = true))
-    // El ratio del filtrado no interviene, y la dosis de un espresso llega a 30 g, no a 60.
-    assertFalse(canStartScaleless(hasTarget = false, doseText = "40", ratioText = "16", espresso = true))
-    // Con una receta de espresso, su dosis escrita vale de 5 a 30 g.
-    assertTrue(canStartScaleless(hasTarget = true, doseText = "", ratioText = "", recipeDoseText = "20", espresso = true))
-    assertFalse(canStartScaleless(hasTarget = true, doseText = "", ratioText = "", recipeDoseText = "40", espresso = true))
+  fun `the start buttons follow the scale mode, the connection and the kind`() {
+    // Sin báscula: un filtrado empieza sin ella; un espresso (referencia ya elegida) queda bloqueado; sin enlace en ambos.
+    assertEquals(StartButtons(StartAction.SCALELESS, scalelessLink = false), startButtons(useScale = false, ready = false, espresso = false))
+    assertEquals(StartButtons(StartAction.BLOCKED, scalelessLink = false), startButtons(useScale = false, ready = false, espresso = true))
+    // La báscula conectada no cambia nada sin báscula.
+    assertEquals(StartButtons(StartAction.SCALELESS, scalelessLink = false), startButtons(useScale = false, ready = true, espresso = false))
+    // Con báscula y Ready: empieza con ella; el respaldo sin báscula solo en filtrado.
+    assertEquals(StartButtons(StartAction.SCALE, scalelessLink = true), startButtons(useScale = true, ready = true, espresso = false))
+    assertEquals(StartButtons(StartAction.SCALE, scalelessLink = false), startButtons(useScale = true, ready = true, espresso = true))
+    // Con báscula sin Ready: un espresso pide conectar y no tiene respaldo; un filtrado queda bloqueado con su respaldo.
+    assertEquals(StartButtons(StartAction.CONNECT, scalelessLink = false), startButtons(useScale = true, ready = false, espresso = true))
+    assertEquals(StartButtons(StartAction.BLOCKED, scalelessLink = true), startButtons(useScale = true, ready = false, espresso = false))
   }
 
   @Test
-  fun `scaleless espresso cannot start with an invalid free input`() {
-    assertFalse(canStartScaleless(hasTarget = false, doseText = "", ratioText = "16", espresso = true))
-    assertFalse(canStartScaleless(hasTarget = false, doseText = "18", ratioText = "16", espresso = true, yieldText = "4"))
-    assertFalse(canStartScaleless(hasTarget = false, doseText = "18", ratioText = "16", espresso = true, timeMinText = "25"))
-    assertFalse(canStartScaleless(hasTarget = false, doseText = "18", ratioText = "16", espresso = true, timeMinText = "40", timeMaxText = "30"))
+  fun `without the scale the free input is always filter`() {
+    assertEquals(FreeKind.FILTER, effectiveFreeKind(FreeKind.ESPRESSO, useScale = false))
+    assertEquals(FreeKind.FILTER, effectiveFreeKind(FreeKind.FILTER, useScale = false))
+    assertEquals(FreeKind.ESPRESSO, effectiveFreeKind(FreeKind.ESPRESSO, useScale = true))
+    assertEquals(FreeKind.FILTER, effectiveFreeKind(FreeKind.FILTER, useScale = true))
+  }
+
+  private fun recipe(id: Long, method: BrewMethod?, stageCount: Int = 0) = RecipeListItem(
+    id = id,
+    name = "R$id",
+    method = method,
+    methodOther = null,
+    doseG = 18.0,
+    totalWaterG = 36.0,
+    stageCount = stageCount,
+    totalDurationMs = 0,
+  )
+
+  private fun brew(id: Long, method: BrewMethod?) = BrewListItem(
+    id = id,
+    startedAtEpochMs = id,
+    name = null,
+    coffee = null,
+    totalTimeMs = 30_000,
+    totalWaterG = 36.0,
+    finalRatio = 2.0,
+    stabilityScore = null,
+    stabilityLevel = null,
+    unit = WeightUnit.GRAMS,
+    simulated = false,
+    preview = emptyList(),
+    fitScore = null,
+    rating = null,
+    method = method,
+  )
+
+  @Test
+  fun `without the scale no espresso recipe or brew is offered`() {
+    val recipes = listOf(
+      recipe(1, BrewMethod.V60, stageCount = 4),
+      recipe(2, BrewMethod.ESPRESSO),
+      // Una receta heredada de espresso con tramos tampoco se ofrece.
+      recipe(3, BrewMethod.ESPRESSO, stageCount = 3),
+      recipe(4, null),
+    )
+    assertEquals(recipes, pickableRecipes(recipes, useScale = true))
+    assertEquals(listOf(1L, 4L), pickableRecipes(recipes, useScale = false).map { it.id })
+
+    val brews = listOf(brew(1, BrewMethod.V60), brew(2, BrewMethod.ESPRESSO), brew(3, null))
+    assertEquals(brews, pickableBrews(brews, useScale = true))
+    assertEquals(listOf(1L, 3L), pickableBrews(brews, useScale = false).map { it.id })
   }
 }

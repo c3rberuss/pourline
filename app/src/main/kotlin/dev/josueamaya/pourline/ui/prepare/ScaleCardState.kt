@@ -53,3 +53,27 @@ fun scaleCardState(
     else -> ScaleCardState.Disconnected(name)
   }
 }
+
+/** Lo que hace "Empezar" con un espresso y la báscula sin conectar (SPEC-015 §3.4, D49). */
+internal enum class ConnectRequest {
+  /** Faltan los permisos de Bluetooth: se piden, como el botón de la tarjeta. */
+  GRANT_PERMISSIONS,
+
+  /** El Bluetooth está apagado: se pide encenderlo. */
+  ENABLE_BLUETOOTH,
+
+  /** Se abre la hoja de conexión. */
+  OPEN_SHEET,
+}
+
+/**
+ * Qué pide "Empezar" con un espresso según la tarjeta, o `null` si no hay nada que pedir porque la báscula ya está
+ * conectando o conectada. Sin permisos o sin Bluetooth, la hoja no podría buscar, así que antes se pide lo mismo que
+ * pide la tarjeta.
+ */
+internal fun connectRequest(card: ScaleCardState): ConnectRequest? = when (card) {
+  ScaleCardState.NoPermission -> ConnectRequest.GRANT_PERMISSIONS
+  ScaleCardState.BluetoothOff -> ConnectRequest.ENABLE_BLUETOOTH
+  ScaleCardState.NoScale, is ScaleCardState.Failed, is ScaleCardState.Disconnected -> ConnectRequest.OPEN_SHEET
+  is ScaleCardState.Connecting, is ScaleCardState.Connected -> null
+}

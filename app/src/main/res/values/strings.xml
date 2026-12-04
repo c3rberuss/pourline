@@ -729,6 +729,7 @@
     <string name="prepare_seconds">s</string>
     <string name="prepare_optional">Opcional</string>
     <string name="prepare_espresso_range_error">Dosis de 5 a 30 g, rendimiento de 5 a 150 g y tiempos de 5 a 120 s, los dos o ninguno.</string>
+    <string name="prepare_espresso_needs_scale">El espresso necesita la báscula. Elige otra receta o cambia a «Con báscula» en Ajustes.</string>
     <string name="prepare_espresso_cancelled">No cayeron gotas en 60 s: el shot se canceló y no se guardó.</string>
     <string name="scale_card_no_permission">Necesitamos permiso de Bluetooth</string>
     <string name="scale_card_grant">Dar permisos</string>

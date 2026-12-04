@@ -89,6 +89,11 @@ import kotlin.math.roundToInt
  * Preparar, la raíz de la primera pestaña: la receta y el café, la dosis y el ratio, y "Empezar". Con báscula
  * ([PrepareUiState.useScale]) se añaden la tarjeta de báscula, "Empezar" habilitado con la báscula `Ready` y "Empezar
  * sin báscula" como respaldo; sin báscula, un solo "Empezar" abre la preparación sin báscula.
+ *
+ * Un espresso solo se prepara con báscula (SPEC-015, revisión 2): sin ella no se ofrece el selector "Filtrado /
+ * Espresso" ni las recetas de espresso, y una receta de espresso ya elegida se conserva con "Empezar" deshabilitado y un
+ * aviso. Con báscula pero sin conectar, un espresso no ofrece "Empezar sin báscula" y "Empezar" pide conectarla
+ * ([connectRequest]); filtrando, todo queda como antes. Ver [startButtons].
  */
 @Composable
 fun PrepareScreen(
@@ -251,32 +256,44 @@ fun PrepareScreen(
       )
       val canStartScaleless = canStartScaleless(
         hasTarget = ui.target != null,
-        doseText = if (freeEspresso) espressoDoseText else doseText,
+        doseText = doseText,
         ratioText = ratioText,
         recipeDoseText = recipeDoseText.takeIf { recipeDoseEditable },
-        espresso = ui.isEspresso,
-        yieldText = yieldText,
-        timeMinText = timeMinText,
-        timeMaxText = timeMaxText,
       )
       val startScaleless = {
         if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         viewModel.startScalelessSession()
         onStart()
       }
+      val buttons = startButtons(useScale = ui.useScale, ready = ui.canStart, espresso = ui.isEspresso)
       if (ui.useScale) {
+        // "Empezar" con un espresso y la báscula sin conectar pide conectarla; no abre la sesión (D49).
+        val connect = connectRequest(ui.card)
         Column(verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
           AntButton(
             text = stringResource(R.string.prepare_start),
             onClick = {
-              if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-              viewModel.startSession()
-              onStart()
+              if (buttons.main == StartAction.CONNECT) {
+                when (connect) {
+                  ConnectRequest.GRANT_PERMISSIONS -> actions.onGrantPermissions()
+                  ConnectRequest.ENABLE_BLUETOOTH -> actions.onEnableBluetooth()
+                  ConnectRequest.OPEN_SHEET -> actions.onOpenSheet()
+                  null -> Unit
+                }
+              } else {
+                if (context.needsNotificationPermission()) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                viewModel.startSession()
+                onStart()
+              }
             },
             modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start").testTag("prepare_start"),
             type = AntButtonType.Primary,
             size = AntSize.Large,
-            enabled = ui.canStart && espressoInputOk,
+            enabled = when (buttons.main) {
+              StartAction.SCALE -> espressoInputOk
+              StartAction.CONNECT -> connect != null
+              else -> false
+            },
           )
           if (!ui.canStart) {
             AntText(
@@ -285,25 +302,37 @@ fun PrepareScreen(
               type = AntTextType.Secondary,
             )
           }
-          // El respaldo sin báscula (SPEC-007): la báscula no interviene.
-          AntButton(
-            text = stringResource(R.string.prepare_start_scaleless),
-            onClick = startScaleless,
-            modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
-            type = AntButtonType.Link,
-            enabled = canStartScaleless,
-          )
+          // El respaldo sin báscula (SPEC-007): la báscula no interviene. Un espresso no lo tiene.
+          if (buttons.scalelessLink) {
+            AntButton(
+              text = stringResource(R.string.prepare_start_scaleless),
+              onClick = startScaleless,
+              modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
+              type = AntButtonType.Link,
+              enabled = canStartScaleless,
+            )
+          }
         }
       } else {
         // Sin báscula, el único "Empezar" es el de la preparación sin báscula; conserva su ancla y su paso del recorrido.
-        AntButton(
-          text = stringResource(R.string.prepare_start),
-          onClick = startScaleless,
-          modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
-          type = AntButtonType.Primary,
-          size = AntSize.Large,
-          enabled = canStartScaleless,
-        )
+        // Con una referencia de espresso ya elegida queda deshabilitado y avisa (D50).
+        Column(verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+          AntButton(
+            text = stringResource(R.string.prepare_start),
+            onClick = startScaleless,
+            modifier = Modifier.fillMaxWidth().tourAnchor("prepare_start_scaleless").testTag("prepare_start_scaleless"),
+            type = AntButtonType.Primary,
+            size = AntSize.Large,
+            enabled = buttons.main == StartAction.SCALELESS && canStartScaleless,
+          )
+          if (buttons.main == StartAction.BLOCKED) {
+            AntText(
+              stringResource(R.string.prepare_espresso_needs_scale),
+              Modifier.fillMaxWidth().testTag("prepare_start_hint"),
+              type = AntTextType.Secondary,
+            )
+          }
+        }
       }
     }
   }
@@ -353,8 +382,8 @@ fun PrepareScreen(
     val brews by pickerViewModel.brews.collectAsStateWithLifecycle()
     val catalog by pickerViewModel.catalog.ui.collectAsStateWithLifecycle()
     TargetPicker(
-      recipes = recipes,
-      brews = brews,
+      recipes = pickableRecipes(recipes, ui.useScale),
+      brews = pickableBrews(brews, ui.useScale),
       active = ui.target?.key,
       onSelect = {
         viewModel.selectTarget(it)
@@ -451,15 +480,18 @@ private fun DoseCard(
         )
       }
     } else {
-      AntSegmented(
-        options = listOf(
-          AntSegmentedOption(FreeKind.FILTER, stringResource(R.string.prepare_kind_filter)),
-          AntSegmentedOption(FreeKind.ESPRESSO, stringResource(R.string.prepare_kind_espresso)),
-        ),
-        selected = ui.freeKind,
-        onSelect = viewModel::setFreeKind,
-        modifier = Modifier.fillMaxWidth().testTag("prepare_kind"),
-      )
+      // Un espresso solo se prepara con báscula: sin ella no se ofrece el selector (SPEC-015, revisión 2).
+      if (ui.useScale) {
+        AntSegmented(
+          options = listOf(
+            AntSegmentedOption(FreeKind.FILTER, stringResource(R.string.prepare_kind_filter)),
+            AntSegmentedOption(FreeKind.ESPRESSO, stringResource(R.string.prepare_kind_espresso)),
+          ),
+          selected = ui.freeKind,
+          onSelect = viewModel::setFreeKind,
+          modifier = Modifier.fillMaxWidth().testTag("prepare_kind"),
+        )
+      }
       if (ui.freeKind == FreeKind.ESPRESSO) {
         EspressoFreeFields(espresso)
       } else {

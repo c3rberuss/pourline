@@ -729,6 +729,7 @@
     <string name="prepare_seconds">s</string>
     <string name="prepare_optional">Optional</string>
     <string name="prepare_espresso_range_error">Dose 5–30 g, yield 5–150 g, and times 5–120 s, both or neither.</string>
+    <string name="prepare_espresso_needs_scale">Espresso needs the scale. Choose another recipe or switch to “With scale” in Settings.</string>
     <string name="prepare_espresso_cancelled">No drops in 60 s: the shot was cancelled and not saved.</string>
     <string name="scale_card_no_permission">We need Bluetooth permission</string>
     <string name="scale_card_grant">Grant permission</string>
