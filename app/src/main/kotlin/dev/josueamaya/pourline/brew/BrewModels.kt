@@ -41,6 +41,24 @@ data class BrewSummary(
   val beverageG: Double? = null,
 )
 
+/** Qué pasó en la detección del levantamiento del gotero (SPEC-014); sirve para calibrarla con la báscula real. */
+enum class LiftOutcome { REFERENCE, CANDIDATE, RETURNED, INVALID, CONFIRMED }
+
+/**
+ * Un evento de la detección del levantamiento, para el log `BrewLift`. [referenceG] es la última lectura estable,
+ * [readingG] la lectura que lo provocó, [thresholdG] la caída necesaria, [beverageG] la bebida calculada (solo con
+ * `CONFIRMED` o `INVALID`) y [waterBeforeG] el agua vertida antes de la caída.
+ */
+data class LiftEvent(
+  val outcome: LiftOutcome,
+  val tMs: Long,
+  val referenceG: Double?,
+  val readingG: Double,
+  val thresholdG: Double,
+  val beverageG: Double? = null,
+  val waterBeforeG: Double? = null,
+)
+
 sealed interface BrewPhase {
   data object Armed : BrewPhase
 

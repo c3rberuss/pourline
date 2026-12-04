@@ -16,8 +16,9 @@ class FakeScale(
   var unit: WeightUnit = WeightUnit.GRAMS,
   config: BrewConfig = BrewConfig(),
   startMs: Long = 10_000,
+  onLift: (LiftEvent) -> Unit = {},
 ) {
-  val session = BrewSession(config)
+  val session = BrewSession(config, onLift)
   var nowMs = startMs
     private set
   var timer = TimerStatus.RESET
@@ -77,6 +78,17 @@ class FakeScale(
   /** Pasa el tiempo sin que lleguen notificaciones. */
   fun advance(ms: Long) {
     nowMs += ms
+  }
+
+  /** Quita [grams] de la báscula de golpe, como al levantar el gotero (SPEC-014). */
+  fun lift(grams: Double) {
+    grossG -= grams
+  }
+
+  /** El gotero capturado y la dosis, como los deja `PrepFlow` al armar la sesión. */
+  fun setDripper(dripperG: Double?, doseG: Double? = null) {
+    session.setDripper(dripperG)
+    session.setDoseGrams(doseG)
   }
 
   /** La báscula avisa `Tared` antes de la primera muestra posterior a la tara. */

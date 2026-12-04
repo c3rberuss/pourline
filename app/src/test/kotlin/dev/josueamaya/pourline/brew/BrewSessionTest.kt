@@ -728,4 +728,358 @@ class BrewSessionTest {
     assertEquals(BrewPhase.Armed, scale.phase)
     assertTrue(scale.state.samples.isEmpty())
   }
+
+  // --- Levantamiento del gotero (SPEC-014) ---
+
+  /** Tara con la jarra, gotero de 100 g y café de [doseG] (lectura 100 + dosis) y la sesión armada con ambos. */
+  private fun dripperScale(
+    events: MutableList<LiftEvent>? = null,
+    doseG: Double? = 15.0,
+    secondTare: Boolean = false,
+  ): FakeScale {
+    val scale = FakeScale(onLift = { events?.add(it) })
+    scale.idle(500)
+    scale.tare()
+    scale.grossG += 100.0 + (doseG ?: 0.0)
+    scale.idle(1_000)
+    scale.setDripper(100.0, doseG)
+    if (secondTare) {
+      scale.tare()
+      scale.idle(500)
+    }
+    return scale
+  }
+
+  /** Vierte [grams] a 5 g/s y espera el drawdown quieto. */
+  private fun FakeScale.pourAndDrain(grams: Int = 250, drainMs: Int = 3_000) {
+    pour(5.0, grams * 200)
+    idle(drainMs)
+  }
+
+  private fun List<LiftEvent>.outcomes() = map { it.outcome }.filter { it != LiftOutcome.REFERENCE }
+
+  @Test
+  fun `with the dripper a drop of 70 percent held 2 s ends the brew as dripper lifted`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    val beforeMs = scale.nowMs
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(220.0, summary.beverageG!!, 0.0)
+    // El tiempo total es el instante de la primera lectura tras la caída.
+    assertEquals(beforeMs + FakeScale.STEP_MS - scale.state.t0MonoMs!!, summary.totalTimeMs)
+    assertFalse(summary.interrupted)
+    assertEquals(250.0, summary.totalWaterG, 0.1)
+    assertEquals(1, scale.finishedBrews.size)
+  }
+
+  @Test
+  fun `the curve has no samples from the lift on and the water is the one before it`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    val brew = scale.finishedBrews.single()
+    assertTrue(brew.samples.all { it.tMs < brew.summary.totalTimeMs })
+    assertTrue(brew.samples.all { it.valid })
+    assertEquals(250.0, brew.samples.last().waterG, 0.1)
+    assertEquals(1, brew.summary.pours.size)
+  }
+
+  @Test
+  fun `the brew ends within liftStableMs plus one reading of the drop`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    scale.lift(145.0)
+    scale.idle(2_000)
+    scale.assertActive(pouring = false)
+    scale.idle(100)
+    assertEquals(FinishReason.DRIPPER_LIFTED, scale.finished.summary.reason)
+  }
+
+  @Test
+  fun `a drop under 70 percent of dripper and dose is not a lift`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain()
+    scale.lift(75.0) // el 70 % de 115 g son 80,5 g
+    scale.idle(5_000)
+
+    scale.assertActive(pouring = false)
+    assertTrue(events.outcomes().isEmpty())
+  }
+
+  @Test
+  fun `without a dose the threshold uses only the dripper`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events, doseG = null)
+    scale.pourAndDrain()
+    scale.lift(130.0)
+    scale.idle(2_100)
+
+    assertEquals(220.0, scale.finished.summary.beverageG!!, 0.0)
+    val candidate = events.single { it.outcome == LiftOutcome.CANDIDATE }
+    assertEquals(70.0, candidate.thresholdG, 1e-9)
+  }
+
+  @Test
+  fun `a dripper put back before 2 s cancels the lift and opens no pour`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain()
+    scale.lift(145.0)
+    scale.idle(1_000)
+    // El gotero vuelve de golpe: la báscula manda un flujo alto en ese salto.
+    scale.grossG += 142.0
+    scale.sample(30.0)
+    scale.idle(3_000)
+
+    scale.assertActive(pouring = false)
+    assertEquals(listOf(LiftOutcome.CANDIDATE, LiftOutcome.RETURNED), events.outcomes())
+    scale.finish()
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.MANUAL, summary.reason)
+    assertNull(summary.beverageG)
+    assertEquals(1, summary.pours.size)
+  }
+
+  @Test
+  fun `a drop whose reading is above the poured water is discarded and the brew goes on`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain(grams = 50)
+    scale.lift(98.0) // la lectura queda en 67 g con solo 50 g vertidos
+    scale.idle(2_100)
+
+    scale.assertActive(pouring = false)
+    assertEquals(listOf(LiftOutcome.CANDIDATE, LiftOutcome.INVALID), events.outcomes())
+    assertEquals(67.0, events.last { it.outcome == LiftOutcome.INVALID }.beverageG!!, 0.0)
+    assertEquals(0, scale.finishedBrews.size)
+  }
+
+  @Test
+  fun `lifting jug and dripper together gives invalid readings and no lift`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain()
+    scale.lift(415.0) // la jarra también: la lectura queda en -50 g
+    scale.idle(3_000)
+    scale.assertActive(pouring = false)
+    scale.grossG += 415.0
+    scale.idle(1_000)
+
+    // Las lecturas negativas no son válidas: no abren una caída, y al volver el peso la sesión sigue como antes.
+    scale.assertActive(pouring = false)
+    assertTrue(events.outcomes().isEmpty())
+    scale.finish()
+    assertNull(scale.finished.summary.beverageG)
+  }
+
+  @Test
+  fun `out of range readings after the drop restart the stable window`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    scale.lift(145.0)
+    scale.idle(1_000)
+    scale.sample(0.0, outOfRange = true)
+    scale.idle(1_900)
+    scale.assertActive(pouring = false)
+    scale.idle(300)
+
+    assertEquals(FinishReason.DRIPPER_LIFTED, scale.finished.summary.reason)
+    assertEquals(220.0, scale.finished.summary.beverageG!!, 0.0)
+  }
+
+  @Test
+  fun `a tare while armed adds the reading before it to the beverage`() {
+    val scale = dripperScale(secondTare = true) // se taró con 115 g encima
+    scale.pourAndDrain()
+    scale.lift(145.0) // la lectura baja de 250 a 105
+    scale.idle(2_100)
+
+    assertEquals(220.0, scale.finished.summary.beverageG!!, 0.0)
+    assertEquals(250.0, scale.finished.summary.totalWaterG, 0.1)
+  }
+
+  @Test
+  fun `a tare during the pour adds the reading before it to the beverage`() {
+    val scale = dripperScale()
+    scale.pour(5.0, 20_000) // 100 g vertidos, lectura 215
+    scale.tare()
+    scale.pour(5.0, 30_000) // 150 g más
+    scale.idle(3_000)
+    scale.lift(145.0) // la lectura baja de 150 a 5
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertEquals(220.0, summary.beverageG!!, 0.0)
+    assertEquals(250.0, summary.totalWaterG, 0.1)
+  }
+
+  @Test
+  fun `two tares add up their offsets`() {
+    val scale = dripperScale(secondTare = true) // 115 g
+    scale.pour(5.0, 20_000) // 100 g, lectura 100
+    scale.tare() // 100 g más
+    scale.pour(5.0, 30_000)
+    scale.idle(3_000)
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    assertEquals(220.0, scale.finished.summary.beverageG!!, 0.0)
+  }
+
+  @Test
+  fun `a tare during the brew is not a lift`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain()
+    scale.tare()
+    scale.idle(5_000)
+
+    scale.assertActive(pouring = false)
+    assertTrue(events.outcomes().isEmpty())
+  }
+
+  @Test
+  fun `with a second tare and no dose the beverage is still the reading plus the offset`() {
+    val scale = dripperScale(doseG = null, secondTare = true) // se taró con el gotero (100 g) encima
+    scale.pourAndDrain()
+    scale.lift(130.0) // la lectura baja de 250 a 120
+    scale.idle(2_100)
+
+    assertEquals(220.0, scale.finished.summary.beverageG!!, 0.0)
+  }
+
+  @Test
+  fun `a tare without a valid reading before it ends the brew without beverage`() {
+    val scale = FakeScale()
+    scale.setDripper(100.0, 15.0)
+    scale.tare() // aún no había una lectura válida
+    scale.idle(500)
+    scale.pourAndDrain()
+    scale.lift(130.0)
+    scale.idle(2_100)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.DRIPPER_LIFTED, summary.reason)
+    assertNull(summary.beverageG)
+  }
+
+  @Test
+  fun `the drop threshold ignores the tare offset`() {
+    fun outcomes(drop: Double): List<LiftOutcome> {
+      val events = mutableListOf<LiftEvent>()
+      val scale = dripperScale(events, secondTare = true)
+      scale.pourAndDrain()
+      scale.lift(drop)
+      scale.idle(500)
+      return events.outcomes()
+    }
+    assertTrue(outcomes(75.0).isEmpty())
+    assertEquals(listOf(LiftOutcome.CANDIDATE), outcomes(85.0))
+  }
+
+  @Test
+  fun `with the dripper the brew does not end by inactivity`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    scale.idle(120_000)
+    scale.tick(autoFinishMs = 60_000)
+
+    scale.assertActive(pouring = false)
+    assertEquals(0, scale.finishedBrews.size)
+  }
+
+  @Test
+  fun `without the dripper inactivity ends the brew as before`() {
+    val scale = FakeScale()
+    scale.grossG = 0.0
+    scale.simplePour()
+    scale.idle(65_000)
+    scale.tick(autoFinishMs = 60_000)
+
+    assertEquals(FinishReason.INACTIVITY, scale.finished.summary.reason)
+    assertNull(scale.finished.summary.beverageG)
+  }
+
+  @Test
+  fun `max duration still ends a brew with the dripper`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    scale.idle(900_000)
+
+    val summary = scale.finished.summary
+    assertEquals(FinishReason.MAX_DURATION, summary.reason)
+    assertNull(summary.beverageG)
+  }
+
+  @Test
+  fun `no lift is detected while armed`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.lift(100.0)
+    scale.idle(5_000)
+
+    assertEquals(BrewPhase.Armed, scale.phase)
+    assertTrue(events.isEmpty())
+  }
+
+  @Test
+  fun `a dripper lifted brew pauses the running timer`() {
+    val scale = dripperScale()
+    scale.pourAndDrain()
+    assertEquals(TimerStatus.RUNNING, scale.timer)
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    assertEquals(1, scale.pauseTimerCount)
+    assertEquals(TimerStatus.PAUSED, scale.timer)
+  }
+
+  @Test
+  fun `reset and setDripper forget the tare offset`() {
+    // setDripper vuelve a poner el desplazamiento en cero: la bebida es solo la lectura.
+    val scale = dripperScale(secondTare = true)
+    scale.session.setDripper(100.0)
+    scale.pourAndDrain()
+    scale.lift(145.0)
+    scale.idle(2_100)
+    assertEquals(105.0, scale.finished.summary.beverageG!!, 0.0)
+
+    // reset() borra el gotero: ya no hay detección y la inactividad vuelve a acabar la sesión.
+    val other = dripperScale()
+    other.session.reset()
+    other.simplePour()
+    other.pourAndDrain()
+    other.lift(145.0)
+    other.idle(70_000)
+    other.tick(autoFinishMs = 60_000)
+    assertEquals(FinishReason.INACTIVITY, other.finished.summary.reason)
+    assertNull(other.finished.summary.beverageG)
+  }
+
+  @Test
+  fun `the lift reports candidate, returned, invalid and confirmed events`() {
+    val events = mutableListOf<LiftEvent>()
+    val scale = dripperScale(events)
+    scale.pourAndDrain()
+    assertTrue(events.any { it.outcome == LiftOutcome.REFERENCE && Math.abs(it.referenceG!! - 365.0) < 0.1 })
+    scale.lift(145.0)
+    scale.idle(2_100)
+
+    assertEquals(listOf(LiftOutcome.CANDIDATE, LiftOutcome.CONFIRMED), events.outcomes())
+    val candidate = events.first { it.outcome == LiftOutcome.CANDIDATE }
+    assertEquals(365.0, candidate.referenceG!!, 0.1)
+    assertEquals(220.0, candidate.readingG, 0.1)
+    assertEquals(80.5, candidate.thresholdG, 1e-9)
+    val confirmed = events.last()
+    assertEquals(220.0, confirmed.beverageG!!, 0.0)
+    assertEquals(250.0, confirmed.waterBeforeG!!, 0.1)
+  }
 }

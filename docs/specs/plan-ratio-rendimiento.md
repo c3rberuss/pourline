@@ -181,7 +181,7 @@ necesita F7. F9 necesita F7 y F8. F10 necesita F3 y puede ir en paralelo con F5�
 | F2 | Catálogo de recetas: las 5 recetas NEO, `revision` 6, README, script y skill | S | Hecha |
 | F3 | Modelo e historial: `DRIPPER_LIFTED`, `beverageG` en el resumen y la entidad, Room 9 y escritura desde la edición | M | Hecha |
 | F4 | Copia de seguridad: `beverageG` en el DTO y `FORMAT_VERSION` 3 | S | Hecha |
-| F5 | `BrewSession`: detección del levantamiento, segunda tara, inactividad y log | L | Pendiente |
+| F5 | `BrewSession`: detección del levantamiento, segunda tara, inactividad y log | L | Hecha |
 | F6 | `PrepFlow` con gotero, efecto `SetDripper` y numeración de los pasos | M | Pendiente |
 | F7 | Gestor: flujo por método, recaptura tras armar, log `BrewLift` y helpers de test | M | Pendiente |
 | F8 | Báscula simulada: levantar el gotero | S | Pendiente |

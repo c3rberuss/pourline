@@ -23,6 +23,15 @@ data class BrewConfig(
   val maxSampleGapMs: Long = 500,
   /** Por debajo de este peso (g) una muestra es inválida; el ruido cercano a 0 tras una tara no cuenta. */
   val negativeWeightToleranceG: Double = 1.0,
+  /**
+   * Fracción del peso del gotero más la dosis que debe caer la lectura, desde la última lectura estable, para que sea
+   * un posible levantamiento del gotero (SPEC-014). A calibrar con la DOT.
+   */
+  val liftDropShare: Double = 0.7,
+  /** Tiempo que la lectura debe mantenerse estable tras la caída para confirmar el levantamiento. */
+  val liftStableMs: Long = 2_000,
+  /** Variación máxima (g) de las lecturas dentro de una ventana estable del levantamiento. */
+  val liftToleranceG: Double = 0.3,
 ) {
   fun levelOf(score: Int): StabilityLevel = when {
     score >= levelStableMin -> StabilityLevel.STABLE
