@@ -15,6 +15,7 @@ enum class PrepStep { TARE, DOSE, TARE_FOR_POUR, POUR }
  * @param interrupted la báscula se desconectó durante los pasos previos y aún no ha vuelto.
  * @param beansDose la dosis es la de los granos pesados antes de moler y el café molido aún no se ha pesado: el paso 3
  *   pide añadirlo. Una recaptura (el café molido en la báscula) la sustituye y lo pone a `false`.
+ * @param espresso la sesión es de espresso (SPEC-015): un único paso previo, "Pon la taza y tara", sin dosis.
  */
 data class PrepState(
   val step: PrepStep = PrepStep.TARE,
@@ -24,6 +25,7 @@ data class PrepState(
   val waitingTare: Boolean = false,
   val interrupted: Boolean = false,
   val beansDose: Boolean = false,
+  val espresso: Boolean = false,
 )
 
 /** Lo que el gestor ejecuta por cuenta de [PrepFlow] (D42). */
@@ -89,6 +91,16 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   fun start(knownDoseG: Double?, fromBeans: Boolean = false): List<PrepEffect> {
     reset()
     state = PrepState(doseG = knownDoseG, beansDose = fromBeans && knownDoseG != null)
+    return emptyList()
+  }
+
+  /**
+   * Empieza una sesión de espresso (SPEC-015, D23): un solo paso previo, la tara de la taza, que al confirmarse arma la
+   * sesión sin pasar por la dosis ni por la segunda tara.
+   */
+  fun startEspresso(): List<PrepEffect> {
+    reset()
+    state = PrepState(espresso = true)
     return emptyList()
   }
 
@@ -191,7 +203,7 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   }
 
   private fun confirmTare(): List<PrepEffect> {
-    val next = if (state.step == PrepStep.TARE) {
+    val next = if (state.step == PrepStep.TARE && !state.espresso) {
       if (state.doseG != null || state.doseSkipped) PrepStep.TARE_FOR_POUR else PrepStep.DOSE
     } else {
       PrepStep.POUR

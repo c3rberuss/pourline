@@ -2,6 +2,7 @@ package dev.josueamaya.pourline.session
 
 import dev.josueamaya.pourline.brew.BrewSample
 import dev.josueamaya.pourline.brew.BrewSummary
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.brew.FinishedBrew
 import dev.josueamaya.pourline.brew.Pour
@@ -200,6 +201,7 @@ class FakeNotifier : StageNotifier {
   val started = mutableListOf<TargetStage>()
   val countdown = mutableListOf<Int>()
   val nextStepTicks = mutableListOf<Int>()
+  var yieldAlerts = 0
   var released = 0
 
   override fun stageStarted(stage: TargetStage) {
@@ -212,6 +214,10 @@ class FakeNotifier : StageNotifier {
 
   override fun nextStepTick(remainingS: Int) {
     nextStepTicks += remainingS
+  }
+
+  override fun yieldAlert() {
+    yieldAlerts++
   }
 
   override fun release() {
@@ -289,6 +295,15 @@ fun ScaleSessionManager.beginArmedSession(plan: BrewPlan = BrewPlan(doseG = 15.0
   startSession(plan)
   prepSkip()
   prepSkipDose()
+  prepSkip()
+}
+
+/**
+ * Abre una sesión de espresso y la lleva hasta armada saltando la tara de la taza (D23). Con una receta de espresso
+ * elegida, [plan] solo aporta la dosis si no hay otra.
+ */
+fun ScaleSessionManager.openEspressoSession(plan: BrewPlan = BrewPlan(doseG = 18.0, ratio = 2.0, espresso = EspressoTarget(36.0, null, null))) {
+  startSession(plan)
   prepSkip()
 }
 

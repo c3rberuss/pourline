@@ -1,9 +1,14 @@
 package dev.josueamaya.pourline.session
 
+import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.PlannedAmounts
 
-/** La dosis y el ratio de Preparar (siempre en gramos) para una preparación sin receta. */
-data class BrewPlan(val doseG: Double, val ratio: Double)
+/**
+ * La dosis y el ratio de Preparar (siempre en gramos) para una preparación sin receta. [espresso] (SPEC-015) es el objetivo
+ * de la entrada libre de espresso (rendimiento y rango de tiempo, opcionales); `null` en un filtrado y con una receta, cuyo
+ * objetivo lleva el suyo.
+ */
+data class BrewPlan(val doseG: Double, val ratio: Double, val espresso: EspressoTarget? = null)
 
 /**
  * El agua objetivo del aro (D26): con receta, la de su curva (ya escalada por el factor); sin receta, la dosis
