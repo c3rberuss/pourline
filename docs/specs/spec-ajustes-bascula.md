@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Implementado en `feat/scale-settings` (2026-11-27), sin fusionar. Pendiente: tests instrumentales y E2E por adb (no había emulador libre), prueba con la DOT real y /code-review. Plan [`plan-ajustes-bascula.md`](plan-ajustes-bascula.md) |
+| Estado | Fusionado a `develop` (4a769a2, 2026-11-30). Probado con la DOT real el 2026-12-04: tres arreglos en `fix/dot-hardware` (sonido oculto en la DOT, relectura solo sin `Ack`, emparejamiento). Plan [`plan-ajustes-bascula.md`](plan-ajustes-bascula.md) |
 | Fecha | 2026-11-27 |
 | Rama | `feat/scale-settings` (desde `develop` 39d8c57) |
 | Deriva de | Comparación con la app oficial `com.timemore.blackmirror` v2.6.0 (`ui.device.DeviceDetailsActivity`): mejora 1 de la lista acordada |
@@ -113,13 +113,17 @@ suspend fun ScaleConnection.request(
 ```
 
 - Se suscribe a `messages` **antes** de enviar.
-- Con `reread`, tras la escritura se envía la lectura del mismo `cmd`.
+- Con `reread`, se espera el `Ack` hasta 1 s (`ACK_GRACE_MS`) y, si no ha llegado nada que decida,
+  se envía la lectura del mismo `cmd`. La DOT contesta a una relectura inmediata de la unidad y del
+  auto-apagado con el valor **anterior** (prueba del 2026-12-04), y ese valor volvía a la pantalla.
 - Una escritura se da por **confirmada** con lo primero que llegue, dentro de un único plazo:
   - un `ScaleMessage.Ack` del mismo `cmd` con `success = true`;
   - o la relectura con el valor nuevo.
 - El motivo de aceptar las dos: la app oficial no espera el `Ack` del protocolo. Da el cambio por
-  bueno con la confirmación de la escritura GATT y luego relee. No se sabe si la DOT manda `Ack`,
-  y así el cambio se confirma en los dos casos.
+  bueno con la confirmación de la escritura GATT y luego relee. La DOT sí manda `Ack` a cada
+  escritura; la relectura queda de respaldo para una báscula que no lo mande.
+- Un cambio de unidad confirmado por el `Ack` también cambia la unidad con la que se leen los pesos
+  (`ScaleMessageParser.onSent`): la DOT no notifica la unidad nueva.
 - El resultado distingue:
   - confirmado, con el valor releído si llegó;
   - rechazado: un `Ack` con `success = false`, que decide en el acto, o una relectura con un valor
@@ -261,9 +265,9 @@ conectar una desde Preparar.
   muestra «La báscula rechazó el cambio».
 - La báscula no manda `Ack` pero la relectura trae el valor nuevo -> el cambio se da por
   confirmado (§3.2).
-- Sonido en la DOT -> la app oficial lo oculta en la DOT y ni siquiera lee `0x07`. Aquí se lee y
-  solo se oculta si la báscula no responde (regla de los 3 s). La prueba con la DOT dirá si
-  responde.
+- Sonido en la DOT -> la app oficial lo oculta en la DOT y ni siquiera lee `0x07`. La DOT contesta a
+  la lectura pero rechaza la escritura con `Ack` de error (prueba del 2026-12-04), así que la fila
+  se oculta con el modelo DOT. Con otros modelos, solo si la báscula no responde (regla de los 3 s).
 - Sin respuesta en 3 s -> vuelve al valor anterior y muestra «La báscula no respondió».
 - La báscula informa un auto-apagado que no está en la lista -> se muestra como «N min (actual)».
 - Nombre vacío o que supera el límite de bytes -> el botón de guardar queda deshabilitado y el campo
@@ -320,25 +324,26 @@ conectar una desde Preparar.
 - [ ] Solo se ejecutan los tests de este spec, no la batería completa.
 
 **Verificación manual con la DOT real (no bloquea el «terminado»):**
-- [ ] Con `adb logcat -s BleScale`, cada cambio se envía (`TX`) y se ve si llega `Ack`, la
-      relectura o las dos (`RX`).
-- [ ] Sonido, sensibilidad, precisión y auto-apagado se reflejan en la báscula.
-- [ ] El nombre nuevo aparece al volver a escanear.
-- [ ] Olvidar deja la báscula lista para emparejarla de nuevo.
-- [ ] Lo verificado se marca en `PROTOCOL.md` §13.
+- [x] Con `adb logcat -s BleScale`, cada cambio se envía (`TX`) y se ve si llega `Ack`, la
+      relectura o las dos (`RX`). La DOT siempre manda `Ack`.
+- [x] Sensibilidad, precisión y auto-apagado se reflejan en la báscula (vistos en la app oficial,
+      porque la DOT no tiene pantalla). El sonido no: la DOT lo rechaza.
+- [x] El nombre nuevo aparece al volver a escanear.
+- [x] Olvidar deja la báscula lista para emparejarla de nuevo.
+- [x] Lo verificado se marca en `PROTOCOL.md` §13.
 
 ## 6. Preguntas abiertas
 
 1. **Lectura del auto-apagado:** resuelta en el plan a partir de la APK. El parser
    (`BleService$15.onCharacteristicChanged`) lee `timing_standby` y `normal_standby`, y
    `DeviceDetailsActivity` muestra `timing_standby / 60` minutos. Ver §3.1.
-2. **Precisión:** qué resolución de pantalla corresponde a `1` y a `10` sigue sin conocerse
-   (`PROTOCOL.md` §13 #4). La UI usa las mismas etiquetas que la app oficial: Alta y Baja.
+2. **Precisión:** resuelta con la DOT: `1` (Alta) muestra decimales y `10` (Baja), gramos enteros
+   redondeados (`PROTOCOL.md` §13 #4).
 3. **Apagar y restablecer de fábrica:** la APK los envía como `write(0x0B, [])` y
-   `write(0x19, [])`, y tras restablecer se desconecta a los 1,5 s. Quedan fuera hasta verificarlos
-   con la báscula real.
-4. **`Ack` en la DOT:** no se sabe si la DOT responde con `Ack` a las escrituras. La confirmación
-   de §3.2 funciona en los dos casos; la prueba con hardware lo aclarará.
+   `write(0x19, [])`, y tras restablecer se desconecta a los 1,5 s. Apagar se añadió el 2026-12-04
+   tras verificarlo con la DOT; restablecer sigue fuera.
+4. **`Ack` en la DOT:** resuelta: la DOT manda `Ack` a cada escritura. La relectura inmediata
+   trae el valor anterior en la unidad y el auto-apagado, por eso §3.2 relee solo sin `Ack`.
 
 ## 7. Alternativas descartadas
 

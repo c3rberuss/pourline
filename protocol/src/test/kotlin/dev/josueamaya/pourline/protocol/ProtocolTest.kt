@@ -54,6 +54,23 @@ class ProtocolTest {
   }
 
   @Test
+  fun `a unit write confirmed only by its ack changes the weight unit`() {
+    val weight = Frame(Op.NOTIFY, Cmd.WEIGHT, hex("00 00 00 b9 00 17 00 2a"))
+    val parser = ScaleMessageParser()
+
+    parser.onSent(ScaleCommands.setWeightUnit(WeightUnit.OUNCES))
+    assertEquals("hasta el Ack sigue en gramos", WeightUnit.GRAMS, (parser.parse(weight) as ScaleMessage.Weight).unit)
+    parser.parse(Frame(Op.WRITE, Cmd.WEIGHT_UNIT, byteArrayOf(1)))
+    assertEquals(WeightUnit.OUNCES, (parser.parse(weight) as ScaleMessage.Weight).unit)
+
+    parser.onSent(ScaleCommands.setWeightUnit(WeightUnit.GRAMS))
+    parser.parse(Frame(Op.WRITE, Cmd.WEIGHT_UNIT, byteArrayOf(0)))
+    assertEquals("un Ack de error no la cambia", WeightUnit.OUNCES, (parser.parse(weight) as ScaleMessage.Weight).unit)
+    parser.parse(Frame(Op.WRITE, Cmd.WEIGHT_UNIT, byteArrayOf(1)))
+    assertEquals("un Ack sin escritura pendiente no la cambia", WeightUnit.OUNCES, (parser.parse(weight) as ScaleMessage.Weight).unit)
+  }
+
+  @Test
   fun `decoder splits concatenated frames and buffers partial ones`() {
     val battery = hex("a5 5a 02 05 00 02 00 57 95 5d")
     val model = hex("a5 5a 02 13 00 06 54 45 53 30 31 37 fa 50")

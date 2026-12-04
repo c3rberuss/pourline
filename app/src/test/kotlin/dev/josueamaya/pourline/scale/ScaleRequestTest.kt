@@ -64,15 +64,34 @@ class ScaleRequestTest {
   }
 
   @Test
-  fun `a write sends the reread right after it without waiting for the ack`() = runTest {
+  fun `a write rereads only when the ack does not arrive within the grace`() = runTest {
     val connection = ready()
     val result = requestAsync(connection, setSoundOff)
     runCurrent()
 
+    assertEquals("espera el Ack antes de releer", listOf(setSoundOff), connection.sent)
+    advanceTimeBy(ACK_GRACE_MS - 1)
+    runCurrent()
+    assertEquals(listOf(setSoundOff), connection.sent)
+    advanceTimeBy(1)
+    runCurrent()
     assertEquals(listOf(setSoundOff, ScaleCommands.read(Cmd.SOUND)), connection.sent)
     assertFalse(result.isCompleted)
+    emit(connection, soundOff)
+    assertEquals(RequestResult.Confirmed(soundOff), result.await())
+  }
+
+  @Test
+  fun `an ack within the grace confirms without rereading`() = runTest {
+    val connection = ready()
+    val result = requestAsync(connection, setSoundOff)
+    runCurrent()
+    advanceTimeBy(200)
+
     emit(connection, soundAckOk)
-    result.await()
+
+    assertEquals(RequestResult.Confirmed(null), result.await())
+    assertEquals("la DOT contestaría a la relectura con el valor viejo", listOf(setSoundOff), connection.sent)
   }
 
   @Test
@@ -362,6 +381,8 @@ class ScaleRequestTest {
     val connection = ready()
     connection.failing += ScaleCommands.read(Cmd.SOUND)
     val result = requestAsync(connection, setSoundOff)
+    runCurrent()
+    advanceTimeBy(ACK_GRACE_MS)
     runCurrent()
 
     assertFalse(result.isCompleted)

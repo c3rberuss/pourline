@@ -2,7 +2,6 @@ package dev.josueamaya.pourline.ui.settings
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -108,13 +107,12 @@ class ScaleDeviceScreenTest {
   }
 
   @Test
-  fun changingSoundStandbyAndUnitIsReflected() {
+  fun changingStandbyAndUnitIsReflected() {
     showConnectedSimulated()
 
-    // Sonido: de encendido a apagado.
-    rule.onNodeWithTag("scale_device_sound").performScrollTo().performClick()
-    rule.waitUntil(10_000) { settings.sound == DeviceSetting.Known(false) }
-    rule.onNodeWithTag("scale_device_sound").assertIsOff()
+    // La simulada es una DOT: el sonido no se ofrece, porque la DOT rechaza su escritura.
+    rule.waitUntil(10_000) { settings.sound == DeviceSetting.Unsupported }
+    assertFalse(exists("scale_device_sound"))
 
     // Auto-apagado: de 10 a 30 min.
     rule.onNodeWithTag("scale_device_standby").performScrollTo().performClick()
@@ -252,7 +250,6 @@ class ScaleDeviceScreenTest {
     rule.runOnUiThread { env.scaleSession.startSession(BrewPlan(doseG = 15.0, ratio = 16.0)) }
 
     waitFor("scale_device_busy")
-    rule.onNodeWithTag("scale_device_sound").performScrollTo().assertIsNotEnabled()
     rule.onNodeWithTag("scale_device_standby").performScrollTo().assertIsNotEnabled()
     rule.onNodeWithTag("scale_device_rename").performScrollTo().assertIsNotEnabled()
     rule.onNodeWithTag("scale_device_forget").performScrollTo().assertIsNotEnabled()

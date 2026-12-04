@@ -1,6 +1,7 @@
 package dev.josueamaya.pourline.session
 
 import dev.josueamaya.pourline.protocol.ScaleMessage
+import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.RequestResult
 import dev.josueamaya.pourline.scale.cleanDeviceText
@@ -93,7 +94,12 @@ internal class ScaleDeviceController(
   fun onMessage(message: ScaleMessage) {
     _settings.update { current ->
       when (message) {
-        is ScaleMessage.Sound -> current.copy(sound = current.sound.known(message.enabled))
+        // La DOT contesta a la lectura de 0x07 pero rechaza la escritura con `Ack(success = false)` (probado el
+        // 2026-12-04); la app oficial tampoco lo muestra en la DOT. Su modelo llega antes que el sonido en el handshake.
+        is ScaleMessage.Model ->
+          if (message.model == ScaleModel.DOT) current.copy(sound = DeviceSetting.Unsupported) else current
+        is ScaleMessage.Sound ->
+          if (current.sound is DeviceSetting.Unsupported) current else current.copy(sound = current.sound.known(message.enabled))
         is ScaleMessage.Sensitivity -> current.copy(sensitivity = current.sensitivity.known(Sensitivity.fromLevel(message.level)))
         is ScaleMessage.Precision ->
           Precision.fromValue(message.value)?.let { current.copy(precision = current.precision.known(it)) } ?: current

@@ -9,6 +9,7 @@ import dev.josueamaya.pourline.protocol.ScaleCommands
 import dev.josueamaya.pourline.protocol.ScaleMessageParser
 import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.WeightUnit
+import dev.josueamaya.pourline.scale.ACK_GRACE_MS
 import dev.josueamaya.pourline.scale.ConnectionState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -163,8 +164,11 @@ class ScaleSessionManagerDeviceTest {
 
         manager.apply(case.change)
         scheduler.runCurrent()
+        // Con Ack no se relee (la DOT contestaría con el valor viejo); sin él, la relectura sale al pasar la espera.
+        if (!withAck) advance(ACK_GRACE_MS)
 
-        assertEquals(label, listOf(case.frame, ScaleCommands.read(case.frame.cmd)), connection.sent)
+        val expected = if (withAck) listOf(case.frame) else listOf(case.frame, ScaleCommands.read(case.frame.cmd))
+        assertEquals(label, expected, connection.sent)
         case.check(this)
         for (setting in listOf(settings.sound, settings.sensitivity, settings.precision, settings.standbyMinutes)) {
           val known = setting as DeviceSetting.Known<*>
@@ -186,17 +190,28 @@ class ScaleSessionManagerDeviceTest {
   }
 
   @Test
+  fun `the DOT hides the sound even though it answers the read`() {
+    connectReal()
+    emit(ScaleMessage.Model(ScaleModel.DOT, "TES017"), ScaleMessage.Sound(false))
+    assertEquals(DeviceSetting.Unsupported, settings.sound)
+
+    connectReal()
+    emit(ScaleMessage.Model(ScaleModel.BASIC3, "TES016"), ScaleMessage.Sound(false))
+    assertEquals("otra báscula sí lo muestra", DeviceSetting.Known(false), settings.sound)
+  }
+
+  @Test
   fun `while applying the control is pending and a second change is ignored`() {
     readyScale()
 
     manager.setSound(false)
     assertEquals(DeviceSetting.Known(true, pending = false), settings.sound)
-    assertEquals(2, connection.sent.size)
+    assertEquals(1, connection.sent.size)
 
     manager.setSound(false)
     manager.setSound(true)
 
-    assertEquals("no hay cola de cambios", 2, connection.sent.size)
+    assertEquals("no hay cola de cambios", 1, connection.sent.size)
     advance(3_000)
     assertEquals(DeviceSetting.Known(true, error = SettingError.NO_RESPONSE), settings.sound)
   }
@@ -329,6 +344,7 @@ class ScaleSessionManagerDeviceTest {
       assertEquals(15.0, manager.ui.value.dose!!, 0.001)
 
       manager.setUnit(WeightUnit.OUNCES)
+      advance(ACK_GRACE_MS)
 
       assertEquals("ack=$withAck reread=$withReread", null, manager.ui.value.dose)
       assertEquals(WeightUnit.OUNCES, manager.ui.value.unit)
@@ -394,7 +410,7 @@ class ScaleSessionManagerDeviceTest {
     assertFalse(manager.ui.value.brewInProgress)
     connection.sent.clear()
     manager.setSound(false)
-    assertEquals(listOf(ScaleCommands.setSound(false), ScaleCommands.read(Cmd.SOUND)), connection.sent)
+    assertEquals(listOf(ScaleCommands.setSound(false)), connection.sent)
   }
 
   @Test
@@ -403,9 +419,12 @@ class ScaleSessionManagerDeviceTest {
       readyScale().respond = answers(withAck, withReread, ScaleMessage.DeviceName("Mi DOT\u0000\u0000"))
 
       manager.rename("  Mi DOT  ")
+      if (!withAck) advance(ACK_GRACE_MS)
 
       val label = "ack=$withAck reread=$withReread"
-      assertEquals(label, listOf(ScaleCommands.setDeviceName("Mi DOT"), ScaleCommands.read(Cmd.DEVICE_NAME)), connection.sent)
+      val write = ScaleCommands.setDeviceName("Mi DOT")
+      val expected = if (withAck) listOf(write) else listOf(write, ScaleCommands.read(Cmd.DEVICE_NAME))
+      assertEquals(label, expected, connection.sent)
       assertEquals(label, "Mi DOT", manager.ui.value.deviceName)
       assertEquals(label, ScaleTarget.Real(real.address, "Mi DOT"), manager.target.value)
       assertEquals(label, "Mi DOT", memory.lastScale.value?.name)
@@ -427,7 +446,7 @@ class ScaleSessionManagerDeviceTest {
     manager.rename("a".repeat(13))
     assertTrue(connection.sent.isEmpty())
     manager.rename("a".repeat(12))
-    assertEquals(2, connection.sent.size)
+    assertEquals(1, connection.sent.size)
   }
 
   @Test

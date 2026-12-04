@@ -49,7 +49,8 @@ A lo largo del documento cada dato lleva su nivel de confianza:
 | **Inferido** | Se deduce del uso que hace la app, pero no aparece explícito |
 | **Desconocido** | Se sabe que existe, pero no se conoce su significado |
 
-> Nada de esto se ha probado todavía con una báscula física. Ver [§13](#13-pendiente-de-verificar).
+> Lo marcado como **Verificado con la DOT** se probó el 2026-12-04 con una DOT real (firmware `v1.0.4`,
+> Android 15) y Pourline; el resto sigue sin probar con hardware. Ver [§13](#13-pendiente-de-verificar).
 
 El parser (`BleService$15.onCharacteristicChanged`) no se descompila con las opciones normales
 ("Method dump skipped"). Se lee con esta orden de `jadx`, sobre la APK y sin ejecutar nada de ella:
@@ -72,14 +73,18 @@ jadx --no-imports --show-bad-code --comments-level debug \
 | Black Mirror doble (antigua) | `TES08` | — | `0` | Otro protocolo |
 
 \* La app oficial solo comprueba el CRC de las tramas recibidas en Basic 3 y ESPRO (`isBasic3FamilyScale() && !isDotScale()`).
-Con la DOT no lo comprueba, lo que sugiere que su firmware puede enviar un CRC incorrecto.
+Con la DOT no lo comprueba porque su firmware envía el CRC mal: **Verificado con la DOT** (2026-12-04), **todas** las tramas
+que manda la DOT (peso, respuestas y `ACK`) llevan un CRC inválido. La DOT sí acepta las tramas con el CRC correcto.
 **Recomendación:** comprobar el CRC, registrar los fallos y no descartar la trama. (Confianza: Código)
 
 **Capacidades por modelo.** La app oficial decide qué ajustes enseña con una tabla de capacidades
 (`g5.a` / `f5.b`). Con ella, la pantalla de ajustes de la **DOT** no muestra el sonido de los botones,
-aunque la báscula lo lea y lo escriba (`0x07`). Pourline sí lo ofrece; si la DOT no contesta a `0x07`
-en 3 s, oculta la fila. (Confianza: Código para la tabla; Inferido para
-lo que hace la DOT con `0x07`, pendiente de [§13](#13-pendiente-de-verificar).)
+aunque el protocolo tenga `0x07`. **Verificado con la DOT** (2026-12-04): la DOT contesta a la lectura de `0x07` (`0`) pero
+rechaza la escritura con `ACK` de error, así que Pourline también oculta el sonido con la DOT.
+(Confianza: Código para la tabla.)
+
+La DOT **no tiene pantalla ni botones** de tara, unidad o temporizador: solo el de encendido, que también
+sirve para el restablecimiento de fábrica y el modo de emparejamiento. Todo lo que mide se lee en la app.
 
 ## 3. Descubrimiento (anuncio BLE)
 
@@ -150,6 +155,8 @@ Notas:
   `0x05` batería, `0x13` modelo, `0x08` modo, `0x02` temporizador, `0x18` precisión, `0x0C` nombre,
   `0x06` unidad, `0x10` firmware, `0x12` número de serie, `0x07` sonido, `0x17` sensibilidad y
   `0x16` tiempo de espera. Así la pantalla «Mi báscula» tiene todos los valores al abrirse.
+- **Verificado con la DOT** (2026-12-04): la DOT ya está emparejada tras el primer uso; MTU 247; contesta a las 12 lecturas
+  menos a `0x12` (número de serie), todas en unos 0,4 s. La app oficial tampoco muestra un número de serie.
 
 ## 6. Formato de trama
 
@@ -199,15 +206,19 @@ def crc16_modbus(data: bytes) -> int:
 | `op` | Sentido | Significado | Payload | Confianza |
 |---|---|---|---|---|
 | `0x02` | App → báscula | **Lectura**: pide el valor de `cmd` | Vacío (`len = 0`) | Código |
-| `0x02` | Báscula → app | Respuesta a una lectura | Según el comando | Inferido |
+| `0x02` | Báscula → app | Respuesta a una lectura | Según el comando | Verificado con la DOT |
 | `0x03` | App → báscula | **Escritura** de un valor | Según el comando | Código |
-| `0x03` | Báscula → app | **ACK** de la escritura | 1 byte: `1` = OK, otro valor = error | Código |
-| `0x01` | Báscula → app | Notificación espontánea (peso, cambios hechos con los botones) | Según el comando | **Inferido** |
+| `0x03` | Báscula → app | **ACK** de la escritura | 1 byte: `1` = OK, otro valor = error | Verificado con la DOT |
+| `0x01` | Báscula → app | Notificación espontánea (peso; batería cada 30 s) | Según el comando | Verificado con la DOT |
 
 **Confirmación de una escritura.** La app oficial no espera el `ACK` del protocolo: da el cambio por
-bueno cuando Android confirma la escritura GATT y después relee el valor (Confianza: Código). No se sabe
-si la DOT manda `ACK` ([§13](#13-pendiente-de-verificar)), así que Pourline (`request()`, ver
-[API.md §6](API.md#6-recetas)) confirma con lo **primero que llegue**, dentro de un único plazo de 3 s:
+bueno cuando Android confirma la escritura GATT y después relee el valor (Confianza: Código).
+
+**Verificado con la DOT** (2026-12-04): la DOT manda `ACK` a cada escritura, en unos 100–200 ms. Si se relee justo después de
+escribir, contesta a la lectura con el valor **anterior** en la unidad (`0x06`) y el auto-apagado (`0x16`);
+la precisión, la sensibilidad y el nombre sí se releen con el valor nuevo. Por eso Pourline (`request()`, ver
+[API.md §6](API.md#6-recetas)) espera el `ACK` hasta 1 s (`ACK_GRACE_MS`) y solo relee si no llega.
+Confirma con lo **primero que llegue**, dentro de un único plazo de 3 s:
 
 | Llega | Resultado |
 |---|---|
@@ -272,7 +283,7 @@ La báscula lo envía de forma continua mientras está conectada.
 
 - La escala depende de la **unidad actual** de la báscula ([`0x06`](#0x06-unidad-de-peso)):
   `peso = valor / 10` en gramos y `valor / 100` en onzas. Un cliente debe recordar la última
-  unidad recibida (Confianza: Código).
+  unidad recibida (Confianza: Código), y también la que escribió cuando llega su `ACK` correcto (ver `0x06`).
 - El peso y el flujo pueden ser **negativos**, por ejemplo al retirar la taza tras hacer tara.
 - Un payload de menos de 8 bytes se descarta.
 
@@ -310,17 +321,21 @@ La báscula lo envía de forma continua mientras está conectada.
 
 | Offset | Campo |
 |---|---|
-| 0 | Estado (Desconocido; probablemente si está cargando) |
+| 0 | Estado (Desconocido; probablemente si está cargando). Con la DOT al 100 % llega `3` |
 | 1 | Porcentaje 0–100 (la app oficial lo limita a ese rango) |
 
 ### `0x06` Unidad de peso
 
 - `0` = gramos · `1` = onzas. Escritura: `[código]`. Lectura / notificación: `[código]`.
+- **Verificado con la DOT** (2026-12-04): la DOT contesta a la escritura solo con el `ACK`, sin notificar la unidad nueva. El
+  cliente debe adoptar la unidad escrita al recibir el `ACK` correcto: si no, sigue leyendo los pesos con la
+  escala anterior (Pourline: `ScaleMessageParser.onSent`).
 - Al cambiar la unidad, cambia la escala de los valores de [`0x01`](#0x01-peso-notificación).
 
 ### `0x07` Sonido de botones
 
 - `0` = apagado · `1` = encendido. Escritura y lectura: `[valor]`.
+- **Verificado con la DOT** (2026-12-04): la DOT contesta a la lectura con `0` y rechaza la escritura con `ACK` de error.
 
 ### `0x08` Modo y etapa de preparación
 
@@ -364,7 +379,8 @@ Escrituras que usa la app oficial: `[2, 0]` (iniciar pour-over), `[2, 1]`, `[2, 
   Con el MTU negociado (247) caben 20 bytes de nombre: Pourline no deja pasar de 12 bytes si el MTU no
   se negoció (`ScaleConnection.mtuNegotiated`).
 - La app oficial relee el nombre (`0x0C`) tras escribirlo. (Confianza: Código)
-- El nombre nuevo se anuncia al volver a escanear; la báscula puede tardar en usarlo. (Inferido)
+- **Verificado con la DOT** (2026-12-04): `ACK` correcto, la relectura trae el nombre nuevo y aparece al volver a escanear,
+  también en la app oficial.
 
 ### `0x0D` Tara
 
@@ -374,6 +390,7 @@ Escrituras que usa la app oficial: `[2, 0]` (iniciar pour-over), `[2, 1]`, `[2, 
 ### `0x10` Firmware · `0x12` Número de serie · `0x13` Modelo
 
 - Texto. El modelo es ASCII (`TES017`, …) y puede incluir bytes nulos que hay que eliminar.
+- **Verificado con la DOT** (2026-12-04): modelo `TES017` y firmware `v1.0.4`. La DOT **no contesta** a `0x12`.
 
 ### `0x16` Tiempo de espera (auto-apagado)
 
@@ -383,18 +400,22 @@ Escrituras que usa la app oficial: `[2, 0]` (iniciar pour-over), `[2, 1]`, `[2, 
 - Escritura: `[u16 segundos, 0x00, 0x00]`, con los segundos = minutos × 60. Rango de la app oficial:
   1–99 min. Ejemplos de `ProtocolTest`: 5 min → `A5 5A 03 16 00 04 01 2C 00 00 17 E2`;
   1 min → `... 00 3C 00 00 2E E2`; 99 min → `... 17 34 00 00 58 66`. (Código)
+- **Verificado con la DOT** (2026-12-04): la DOT contesta con un solo `u16` (`03 84` = 900 s = 15 min de fábrica); no hay
+  `normal_standby`. Acepta la escritura con `ACK`, pero una relectura inmediata trae el valor anterior (§8).
+  El valor escrito se conserva y la app oficial lo muestra igual.
 
 ### `0x17` Sensibilidad
 
 - Escritura: `[0x05, nivel + 1]`, donde `nivel` es el índice (empezando en 0) de la opción elegida en la app oficial.
 - Respuesta: si `len == 1`, el nivel es el byte 0; si `len ≥ 2`, el byte 1.
 - Etiquetas (Código): `1` = Alta, `2` = Media, cualquier otro valor = Baja.
+- **Verificado con la DOT** (2026-12-04): la DOT contesta `[0x05, nivel]` (de fábrica `05 01`, Alta) y acepta los niveles 1, 2 y 3.
 
 ### `0x18` Precisión
 
 - Valores válidos: `1` o `10`. La app oficial ignora cualquier otro.
-- Escritura: `[10]` si se elige la 2.ª opción del selector y `[1]` en otro caso. Qué resolución de
-  pantalla representa cada valor es Desconocido.
+- Escritura: `[10]` si se elige la 2.ª opción del selector y `[1]` en otro caso.
+- **Verificado con la DOT** (2026-12-04): con `1` el peso se muestra con decimales; con `10`, en gramos enteros redondeados.
 - Etiquetas (Código): `1` = Alta, `10` = Baja.
 
 ### `0x19` Restablecer de fábrica · `0x1A` Olvidar dispositivo · `0x1C`
@@ -404,6 +425,8 @@ Escrituras que usa la app oficial: `[2, 0]` (iniciar pour-over), `[2, 1]`, `[2, 
   y desvincula la báscula del teléfono. Pourline la envía sin relectura (se decide por su `ACK`) y
   después olvida la báscula y desconecta; el vínculo de Android lo quita el usuario en los ajustes
   de Bluetooth. (Código)
+- **Verificado con la DOT** (2026-12-04): tras `0x1A` la DOT corta la conexión ella misma. Después de quitar el vínculo en
+  Android, se vuelve a emparejar y conectar sin problemas.
 - `0x19`: escritura de payload vacío; tras restablecer, la app oficial se desconecta a los 1,5 s.
   **Código, sin verificar.** Pourline no la envía.
 - `0x1C`: la app oficial la envía antes de desconectar a mano. **Código, sin verificar.** Pourline no
@@ -458,28 +481,24 @@ A5 5A        cabecera
 
 ## 13. Pendiente de verificar
 
-| # | Duda | Impacto | Cómo resolverla |
-|---|---|---|---|
-| 1 | Valor de `op` en las notificaciones de peso (se supone `0x01`) | Bajo: el parser no lo usa | Captura HCI |
-| 2 | Si la DOT exige emparejamiento | Medio: sin él quizá no lleguen las notificaciones | Probar a conectar sin `createBond()` |
-| 3 | Propiedad de escritura de `FFF2` (con o sin respuesta) | Bajo: el cliente se adapta | Leer las propiedades de la característica |
-| 4 | Significado de `0x18` (1 / 10) | Bajo | Cambiarlo y observar la pantalla |
-| 5 | Payload completo de `0x04` y escala de `0x03` | Medio para las funciones de ratio | Usar el modo ratio en la báscula y capturar |
-| 6 | Byte 0 de la batería | Bajo | Leerlo cargando y sin cargar |
-| 7 | Si la DOT envía un CRC válido | Bajo: se acepta igualmente | Revisar los avisos `CRC inválido` en logcat |
-| 8 | Si la DOT contesta a las lecturas de `0x07`, `0x12`, `0x16` y `0x17` | Medio: si no, la fila de ese ajuste se oculta tras 3 s | `adb logcat -s BleScale` y buscar `RX` de cada una |
-| 9 | Si la DOT manda `ACK` a cada escritura, la relectura, o las dos | Medio: la confirmación acepta cualquiera de las dos | Cambiar cada ajuste y ver en `RX` qué llega primero |
-| 10 | Qué representa el segundo `u16` de `0x16` (`normal_standby`) | Bajo: Pourline lo manda a `0` | Cambiar el auto-apagado desde la app oficial y comparar las lecturas |
-| 11 | Si olvidar (`0x1A`) deja la DOT lista para emparejarla de nuevo | Medio | Olvidar, borrar el vínculo en Android y volver a conectar |
-| 12 | Si el nombre nuevo (`0x0C`) aparece al volver a escanear | Bajo | Renombrar, apagar y escanear |
-| 13 | Efecto de `0x19` y `0x1C` (`0x0B` ya verificado: apaga la báscula) | Bajo: Pourline no los envía | Solo con una báscula de pruebas |
+Prueba con una DOT real (firmware `v1.0.4`) el 2026-12-04, con Pourline y la app oficial 2.6.0 como referencia:
 
-La columna «Verificado» de la prueba con la DOT real queda vacía hasta que se haga:
-
-| # | Verificado con la DOT | Fecha | Resultado |
-|---|---|---|---|
-| 13 (`0x0B`) | Sí | 2026-12-04 | `write(0x0B, [])` apaga la DOT |
-| 8 a 13 (resto) | No | | |
+| # | Duda | Resultado |
+|---|---|---|
+| 1 | Valor de `op` en las notificaciones de peso | **Verificado**: `0x01`, igual que la batería que llega sola cada 30 s |
+| 2 | Si la DOT exige emparejamiento | **Sin verificar**: Pourline y la app oficial siempre emparejan; con el vínculo, todo funciona |
+| 3 | Propiedad de escritura de `FFF2` (con o sin respuesta) | **Sin verificar**: el cliente se adapta y las escrituras funcionan |
+| 4 | Significado de `0x18` (1 / 10) | **Verificado**: `1` muestra decimales; `10`, gramos enteros redondeados |
+| 5 | Payload completo de `0x04` y escala de `0x03` | **Sin verificar**: la DOT no tiene pantalla, así que el modo ratio solo existe dentro de la app oficial |
+| 6 | Byte 0 de la batería | **Sin verificar**: al 100 % llega siempre `3` |
+| 7 | Si la DOT envía un CRC válido | **Verificado**: nunca; todas sus tramas llevan el CRC mal |
+| 8 | Si la DOT contesta a las lecturas de `0x07`, `0x12`, `0x16` y `0x17` | **Verificado**: a todas menos a `0x12` |
+| 9 | Si la DOT manda `ACK` a cada escritura, la relectura, o las dos | **Verificado**: siempre `ACK`; la relectura inmediata de `0x06` y `0x16` trae el valor anterior (§8) |
+| 10 | Qué representa el segundo `u16` de `0x16` (`normal_standby`) | **Verificado**: la DOT no lo manda |
+| 11 | Si olvidar (`0x1A`) deja la DOT lista para emparejarla de nuevo | **Verificado**: sí; la DOT corta la conexión ella misma |
+| 12 | Si el nombre nuevo (`0x0C`) aparece al volver a escanear | **Verificado**: sí, también en la app oficial |
+| 13 | Efecto de `0x0B`, `0x19` y `0x1C` | `0x0B` **verificado**: apaga la DOT. `0x19` y `0x1C` sin verificar: Pourline no los envía |
+| 14 | Si la DOT admite el sonido de botones (`0x07`) | **Verificado**: no; rechaza la escritura con `ACK` de error |
 
 ## 14. Cómo verificar con hardware
 
