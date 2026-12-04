@@ -12,6 +12,7 @@ import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.recipe.RecipeValidator
 import dev.josueamaya.pourline.ui.prepare.parseFreeDose
 import dev.josueamaya.pourline.ui.prepare.parseOneDecimal
+import kotlin.math.roundToLong
 
 sealed interface TempResult {
   data object Empty : TempResult
@@ -122,15 +123,21 @@ data class BrewEditForm(
       method = details.method,
       methodOther = details.methodOther.orEmpty(),
       grind = details.grind.toChoice(),
-      waterTemp = details.waterTempC?.let(::formatTemp).orEmpty(),
+      waterTemp = details.waterTempC?.let(::formatOneDecimal).orEmpty(),
       notes = details.notes.orEmpty(),
       rating = details.rating,
       scaleless = amounts != null,
-      dose = amounts?.doseG?.let(::formatTemp).orEmpty(),
-      water = amounts?.let { formatTemp(it.waterG) }.orEmpty(),
+      dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
+      water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
     )
 
-    private fun formatTemp(value: Double): String =
-      if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+    /**
+     * Redondea a un decimal, que es lo que admite el formulario: el agua planeada sale de dosis × ratio o de escalar la
+     * receta y puede guardarse con muchos decimales (240,87888…), que el campo daría por inválido.
+     */
+    private fun formatOneDecimal(value: Double): String {
+      val rounded = (value * 10).roundToLong() / 10.0
+      return if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+    }
   }
 }

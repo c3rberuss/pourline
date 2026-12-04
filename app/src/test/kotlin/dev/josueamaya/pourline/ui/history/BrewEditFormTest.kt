@@ -204,6 +204,18 @@ class BrewEditFormTest {
   }
 
   @Test
+  fun `planned amounts with many decimals load rounded to one and the form stays valid`() {
+    val form = BrewEditForm.from(BrewDetails(waterTempC = 92.04), amounts = PlannedAmounts(15.0588, 240.878888888888))
+    assertEquals("240.9", form.water)
+    assertEquals("15.1", form.dose)
+    assertEquals("92", form.waterTemp)
+    assertTrue(form.isValid)
+    assertEquals(PlannedAmounts(15.1, 240.9), form.amounts())
+
+    assertEquals("241", BrewEditForm.from(BrewDetails(), amounts = PlannedAmounts(null, 240.96)).water)
+  }
+
+  @Test
   fun `changing dose or water makes the form dirty`() {
     assertTrue(scaleless.copy(dose = "16").isDirty(scaleless))
     assertTrue(scaleless.copy(water = "260").isDirty(scaleless))
