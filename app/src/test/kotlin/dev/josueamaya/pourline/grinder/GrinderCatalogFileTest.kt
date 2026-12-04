@@ -45,7 +45,7 @@ class GrinderCatalogFileTest {
   @Test
   fun theCatalogHoldsExactlyTheApprovedGrinders() {
     val data = load()
-    assertEquals(2, data.version)
+    assertEquals(3, data.version)
     assertEquals(APPROVED_KEYS, data.grinders.map { it.catalogKey })
   }
 
@@ -58,6 +58,7 @@ class GrinderCatalogFileTest {
     assertEquals(GrindDirection.HIGHER_IS_COARSER, a2.direction)
     val expected = mapOf(
       BrewMethod.V60 to GrindRange(50.0, 80.0),
+      BrewMethod.V60_NEO to GrindRange(50.0, 80.0),
       BrewMethod.KALITA_WAVE to GrindRange(50.0, 80.0),
       BrewMethod.CHEMEX to GrindRange(50.0, 80.0),
       BrewMethod.ORIGAMI to GrindRange(50.0, 80.0),
@@ -68,6 +69,13 @@ class GrinderCatalogFileTest {
     assertTrue(a2.anchors.isEmpty())
     assertEquals(listOf(1.0, 10.0), GrindFormat.decompose(50.0, a2.units))
     assertEquals("Femobook, The Way to Coffee y Earl Coffee", a2.sourceName)
+  }
+
+  @Test
+  fun everyGrinderWithAV60RangeHasTheSameRangeForV60Neo() {
+    val withV60 = load().grinders.filter { BrewMethod.V60 in it.ranges }
+    assertTrue(withV60.isNotEmpty())
+    withV60.forEach { assertEquals(it.catalogKey, it.ranges[BrewMethod.V60], it.ranges[BrewMethod.V60_NEO]) }
   }
 
   @Test

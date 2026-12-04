@@ -129,6 +129,7 @@ internal object ShareFormat {
     BrewMethod.COLD_BREW to 7,
     BrewMethod.MOKA to 8,
     BrewMethod.OTHER to 9,
+    BrewMethod.V60_NEO to 10,
   )
 
   fun methodCode(method: BrewMethod): Int = methodCodes.getValue(method)

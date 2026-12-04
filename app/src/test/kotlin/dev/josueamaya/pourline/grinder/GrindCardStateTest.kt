@@ -100,6 +100,12 @@ class GrindCardStateTest {
   }
 
   @Test
+  fun `the card suggests the V60 setting for a V60 NEO recipe with an own grinder without that range`() {
+    val s = state(GrindSource(BrewMethod.V60_NEO, null), chosenId = 1).outcome
+    assertEquals(GrindOutcome.Value(20.0, exact = true, reasons = emptySet(), suggested = true), s)
+  }
+
+  @Test
   fun `a grinder without setting on the recipe also suggests`() {
     val s = state(source(uno, null), uno, chosenId = 2)
     assertEquals(GrindOutcome.Value(28.0, exact = true, reasons = emptySet(), suggested = true), s.outcome)

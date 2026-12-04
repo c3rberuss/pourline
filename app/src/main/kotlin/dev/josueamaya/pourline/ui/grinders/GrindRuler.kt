@@ -29,6 +29,7 @@ import dev.josueamaya.pourline.grinder.GrindFormat
 import dev.josueamaya.pourline.grinder.GrindLevel
 import dev.josueamaya.pourline.grinder.GrindRulerModel
 import dev.josueamaya.pourline.grinder.Grinder
+import dev.josueamaya.pourline.grinder.rangeFor
 import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.ui.history.label
 import dev.josueamaya.pourline.ui.theme.AntTheme
@@ -51,7 +52,7 @@ fun GrindRuler(
   val texts = rememberGrindTexts()
   val measurer = rememberTextMeasurer()
   val ticks = remember(grinder.scaleMin, grinder.scaleMax, grinder.step, grinder.units) { GrindRulerModel.ticks(grinder) }
-  val range = method?.let { grinder.ranges[it] }
+  val range = method?.let { grinder.rangeFor(it) }
   val methodName = method?.label()
   val anchorLabels = GrindLevel.entries.associateWith { it.abbreviation() }
   val valueText = value?.let { GrindFormat.format(it, grinder, texts) }

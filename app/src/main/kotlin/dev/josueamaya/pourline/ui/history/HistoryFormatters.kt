@@ -25,6 +25,7 @@ fun formatBrewDate(epochMs: Long, locale: Locale = Locale.getDefault(), zone: Zo
 val BrewMethod.fixedName: String?
   get() = when (this) {
     BrewMethod.V60 -> "V60"
+    BrewMethod.V60_NEO -> "V60 NEO"
     BrewMethod.KALITA_WAVE -> "Kalita Wave"
     BrewMethod.CHEMEX -> "Chemex"
     BrewMethod.ORIGAMI -> "Origami"
