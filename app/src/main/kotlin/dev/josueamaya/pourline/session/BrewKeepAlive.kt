@@ -30,6 +30,7 @@ enum class BrewNoticeStage { PREP, POURING, SAVING }
  *
  * @param title el nombre del objetivo; `null` en una preparación libre.
  * @param prepStep el paso previo en curso; solo en [BrewNoticeStage.PREP].
+ * @param prepStepNumber su número (desde 1) en el flujo de los pasos previos, que cambia con el gotero (SPEC-014).
  * @param water el agua vertida en [unit], redondeada; solo en [BrewNoticeStage.POURING].
  * @param targetWater el agua objetivo en [unit], redondeada; `null` si no la hay.
  * @param t0MonoMs el inicio de la sesión en el reloj monotónico, para el cronómetro; solo en [BrewNoticeStage.POURING].
@@ -41,6 +42,7 @@ data class BrewNotice(
   val title: String?,
   val stage: BrewNoticeStage,
   val prepStep: PrepStep?,
+  val prepStepNumber: Int?,
   val water: Double?,
   val targetWater: Double?,
   val unit: WeightUnit,
@@ -71,6 +73,7 @@ fun ScaleUiState.toBrewNotice(): BrewNotice {
     title = target?.name,
     stage = stage,
     prepStep = prep?.step?.takeIf { stage == BrewNoticeStage.PREP },
+    prepStepNumber = prep?.stepNumber?.takeIf { stage == BrewNoticeStage.PREP },
     water = if (pouring) roundForNotice(weight, unit) else null,
     targetWater = targetWaterG?.let { roundForNotice(fromGrams(it, unit), unit) },
     unit = unit,
@@ -104,6 +107,7 @@ private fun ScaleUiState.toScalelessNotice(): BrewNotice {
     title = target?.name,
     stage = stage,
     prepStep = null,
+    prepStepNumber = null,
     water = null,
     targetWater = targetWaterG?.let { roundForNotice(it, WeightUnit.GRAMS) },
     unit = WeightUnit.GRAMS,

@@ -357,17 +357,20 @@ private fun PrepPanel(
 ) {
   val unit = ui.unit
   val ready = ui.connection == ConnectionState.Ready
-  val stepNumber = prep.step.ordinal + 1
+  val stepNumber = prep.stepNumber
   val stepName = stringResource(
     when (prep.step) {
       PrepStep.TARE -> R.string.prep_step_tare
+      PrepStep.DRIPPER -> R.string.prep_step_dripper
       PrepStep.DOSE -> R.string.prep_step_dose
       PrepStep.TARE_FOR_POUR -> R.string.prep_step_tare_pour
       PrepStep.POUR -> R.string.prep_step_pour
     },
   )
   val instruction = when (prep.step) {
-    PrepStep.TARE -> stringResource(R.string.prep_instruction_tare)
+    // Con gotero la báscula se tara con la jarra sola (SPEC-014).
+    PrepStep.TARE -> stringResource(if (prep.dripperFlow) R.string.prep_instruction_tare_jug else R.string.prep_instruction_tare)
+    PrepStep.DRIPPER -> stringResource(R.string.prep_instruction_dripper)
     PrepStep.DOSE -> {
       val objective = ui.target?.nominalDoseG ?: ui.plan?.doseG
       if (objective != null) {
@@ -386,7 +389,7 @@ private fun PrepPanel(
     verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    PrepStepper(prep.step)
+    PrepStepper(prep.steps, prep.step)
     AntText(
       "${formatNumber(ui.weight, unit)} ${unit.symbol}",
       Modifier.fillMaxWidth().padding(vertical = AntTheme.spacing.lg).tourAnchor("prep_weight").testTag("prep_weight"),
@@ -400,6 +403,11 @@ private fun PrepPanel(
     )
     AntTitle(instruction, Modifier.fillMaxWidth().testTag("prep_instruction").semantics { liveRegion = LiveRegionMode.Polite }, level = 4)
     when (prep.step) {
+      PrepStep.DRIPPER -> AntProgress(
+        percent = prep.stableProgress * 100f,
+        modifier = Modifier.fillMaxWidth().testTag("prep_stability"),
+        showInfo = false,
+      )
       PrepStep.DOSE -> {
         AntProgress(
           percent = prep.stableProgress * 100f,
@@ -452,6 +460,22 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
         size = AntSize.Large,
       )
     }
+    PrepStep.DRIPPER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+      AntButton(
+        stringResource(R.string.prep_capture),
+        onClick = session::prepCaptureNow,
+        modifier = Modifier.weight(1f).testTag("prep_capture"),
+        type = AntButtonType.Primary,
+        size = AntSize.Large,
+        enabled = ready && hasWeight,
+      )
+      AntButton(
+        stringResource(R.string.prep_skip),
+        onClick = session::prepSkip,
+        modifier = Modifier.weight(1f).testTag("prep_skip"),
+        size = AntSize.Large,
+      )
+    }
     PrepStep.DOSE -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
       AntButton(
         stringResource(R.string.prep_capture),
@@ -481,23 +505,24 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
 
 /** Los cuatro pasos: hecho (marca), actual (resaltado) y pendiente. */
 @Composable
-private fun PrepStepper(current: PrepStep) {
+private fun PrepStepper(steps: List<PrepStep>, current: PrepStep) {
   val colors = AntTheme.colors
-  val description = stringResource(R.string.prep_stepper, current.ordinal + 1)
+  val currentIndex = steps.indexOf(current)
+  val description = stringResource(R.string.prep_stepper, currentIndex + 1)
   Row(
     Modifier.fillMaxWidth().tourAnchor("prep_stepper").testTag("prep_stepper").semantics { contentDescription = description },
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PrepStep.entries.forEachIndexed { index, step ->
+    steps.forEachIndexed { index, step ->
       if (index > 0) {
         Box(
           Modifier
             .weight(1f)
             .height(2.dp)
-            .background(if (step.ordinal <= current.ordinal) colors.primary.base else colors.fill),
+            .background(if (index <= currentIndex) colors.primary.base else colors.fill),
         )
       }
-      val done = step.ordinal < current.ordinal
+      val done = index < currentIndex
       val active = step == current
       Box(
         Modifier

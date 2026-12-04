@@ -370,6 +370,10 @@ class ScaleSessionManager(
       when (effect) {
         PrepEffect.SendTare -> tare()
         is PrepEffect.SetDose -> setSessionDose(effect.grams)
+        is PrepEffect.SetDripper -> {
+          session.setDripper(effect.grams)
+          session.addTareOffset(effect.tareOffsetG)
+        }
         PrepEffect.Arm -> armed = true
         PrepEffect.StartNow -> startNow = true
       }

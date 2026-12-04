@@ -2,8 +2,11 @@ package dev.josueamaya.pourline.session
 
 import kotlin.math.abs
 
-/** Los pasos previos de la sesión (§3.4): tarar, añadir la dosis, tarar para verter y verter. */
-enum class PrepStep { TARE, DOSE, TARE_FOR_POUR, POUR }
+/**
+ * Los pasos previos de la sesión (§3.4): tarar, añadir la dosis, tarar para verter y verter. Con el flujo con gotero
+ * (SPEC-014) son tarar con la jarra, [DRIPPER], dosis y verter, sin segunda tara.
+ */
+enum class PrepStep { TARE, DRIPPER, DOSE, TARE_FOR_POUR, POUR }
 
 /**
  * Lo que la sesión muestra de los pasos previos.
@@ -15,6 +18,10 @@ enum class PrepStep { TARE, DOSE, TARE_FOR_POUR, POUR }
  * @param interrupted la báscula se desconectó durante los pasos previos y aún no ha vuelto.
  * @param beansDose la dosis es la de los granos pesados antes de moler y el café molido aún no se ha pesado: el paso 3
  *   pide añadirlo. Una recaptura (el café molido en la báscula) la sustituye y lo pone a `false`.
+ * @param dripperFlow el método levanta el gotero (SPEC-014): los pasos son Tara (jarra), Gotero, Dosis y Verter.
+ * @param dripperG el peso del gotero con el filtro, en gramos; `null` sin captura o saltado.
+ * @param dripperSkipped el usuario saltó el paso del gotero: sin detección del levantamiento.
+ * @param tareOffsetG lo tarado tras la tara de la jarra: 0 sin segunda tara; `null` si hubo una sin lectura válida previa.
  */
 data class PrepState(
   val step: PrepStep = PrepStep.TARE,
@@ -24,7 +31,23 @@ data class PrepState(
   val waitingTare: Boolean = false,
   val interrupted: Boolean = false,
   val beansDose: Boolean = false,
-)
+  val dripperFlow: Boolean = false,
+  val dripperG: Double? = null,
+  val dripperSkipped: Boolean = false,
+  val tareOffsetG: Double? = 0.0,
+) {
+  /** Los cuatro pasos del flujo, en orden. */
+  val steps: List<PrepStep>
+    get() = if (dripperFlow) DRIPPER_STEPS else CLASSIC_STEPS
+
+  /** El número del paso actual, desde 1, dentro de [steps]. */
+  val stepNumber: Int get() = steps.indexOf(step) + 1
+
+  private companion object {
+    val CLASSIC_STEPS = listOf(PrepStep.TARE, PrepStep.DOSE, PrepStep.TARE_FOR_POUR, PrepStep.POUR)
+    val DRIPPER_STEPS = listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.POUR)
+  }
+}
 
 /** Lo que el gestor ejecuta por cuenta de [PrepFlow] (D42). */
 sealed interface PrepEffect {
@@ -33,6 +56,12 @@ sealed interface PrepEffect {
 
   /** Fija (o borra, con `null`) la dosis de la sesión, en gramos, sin tarar. */
   data class SetDose(val grams: Double?) : PrepEffect
+
+  /**
+   * Fija el peso del gotero de la sesión (`null`: sin detección del levantamiento) y lo tarado tras la tara de la jarra
+   * ([tareOffsetG], `null` si se desconoce). Solo en el flujo con gotero, justo antes de [Arm] (SPEC-014).
+   */
+  data class SetDripper(val grams: Double?, val tareOffsetG: Double?) : PrepEffect
 
   /** Arma la `BrewSession`: desde aquí el agua empieza la preparación. */
   data object Arm : PrepEffect
@@ -50,6 +79,8 @@ data class PrepConfig(
   val stableToleranceG: Double = 0.3,
   val stableMinSamples: Int = 3,
   val minDoseG: Double = 1.0,
+  /** Peso mínimo para que una lectura estable sea el gotero con el filtro (SPEC-014). */
+  val minDripperG: Double = 10.0,
   val autoCaptureMinShare: Double = 0.5,
   val recaptureMaxShare: Double = 1.5,
   val recaptureDeltaG: Double = 0.3,
@@ -68,9 +99,21 @@ data class PrepConfig(
  *   menos el 50 % de la dosis objetivo. Antes de la segunda tara, otra ventana estable de hasta el 150 % que difiera
  *   más de 0,3 g sustituye a la dosis (recaptura), salvo que se saltara la dosis.
  *
+ * **Flujo con gotero (SPEC-014):** Tara (con la jarra sola) → Gotero → Dosis → Verter, sin segunda tara. El gotero se
+ * captura con una ventana estable de 2 s y al menos [PrepConfig.minDripperG]; la dosis es la lectura menos el peso del
+ * gotero (o menos la última lectura si se saltó). Una dosis conocida (granos pesados, o la conservada) se recaptura en el
+ * paso 3 como el aumento sobre el gotero. Al pasar a verter emite [PrepEffect.SetDose], [PrepEffect.SetDripper] y
+ * [PrepEffect.Arm]. Una tara posterior (solo la notifica una báscula con botón) se acumula en `tareOffsetG` con la lectura
+ * previa a ella.
+ *
  * @param objectiveDoseG la dosis objetivo: la nominal de la receta o la de Preparar.
+ * @param dripperFlow usa el flujo con gotero.
  */
-class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfig = PrepConfig()) {
+class PrepFlow(
+  private val objectiveDoseG: Double,
+  private val config: PrepConfig = PrepConfig(),
+  private val dripperFlow: Boolean = false,
+) {
 
   var state = PrepState()
     private set
@@ -82,20 +125,30 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   private var zeroSinceMs: Long? = null
   private var sawWeight = false
 
+  /** La última lectura válida, en gramos; `null` sin ninguna (o tras reiniciar). */
+  private var lastValidG: Double? = null
+
+  /** Con gotero: lo que se resta a la lectura para obtener la dosis (el gotero, o la última lectura si se saltó). */
+  private var doseBaseG = 0.0
+
+  /** Con gotero: una tara en el paso de verter deja de recapturar la dosis. */
+  private var tareInPour = false
+
   /**
    * Empieza en el paso 1; con una dosis ya capturada ([knownDoseG]) el paso 2 se da por hecho (D24). [fromBeans]: esa
    * dosis es la de los granos pesados antes de moler ("Pesar granos").
    */
   fun start(knownDoseG: Double?, fromBeans: Boolean = false): List<PrepEffect> {
     reset()
-    state = PrepState(doseG = knownDoseG, beansDose = fromBeans && knownDoseG != null)
+    state = PrepState(doseG = knownDoseG, beansDose = fromBeans && knownDoseG != null, dripperFlow = dripperFlow)
     return emptyList()
   }
 
   /** Una lectura de peso en gramos; solo importa mientras el paso no es el de verter. */
   fun onWeight(grams: Double, valid: Boolean, nowMs: Long): List<PrepEffect> {
+    if (valid) lastValidG = grams
     val step = state.step
-    if (step == PrepStep.POUR) return emptyList()
+    if (step == PrepStep.POUR) return if (dripperFlow && valid) recaptureArmed(grams, nowMs) else emptyList()
     if (!valid) {
       window.clear()
       zeroSinceMs = null
@@ -107,14 +160,25 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
         val effects = tareWeight(grams, nowMs)
         if (effects.isEmpty() && step == PrepStep.TARE_FOR_POUR) recapture(grams, nowMs) else effects
       }
-      PrepStep.DOSE -> stableDose(grams, nowMs)
+      PrepStep.DRIPPER -> stableDripper(grams, nowMs)
+      PrepStep.DOSE -> if (dripperFlow) stableDoseOverDripper(grams, nowMs) else stableDose(grams, nowMs)
       PrepStep.POUR -> emptyList()
     }
   }
 
   /** La báscula confirmó la tara (con la trama de tara). */
-  fun onTared(@Suppress("UNUSED_PARAMETER") nowMs: Long): List<PrepEffect> =
-    if (state.step == PrepStep.TARE || state.step == PrepStep.TARE_FOR_POUR) confirmTare() else emptyList()
+  fun onTared(@Suppress("UNUSED_PARAMETER") nowMs: Long): List<PrepEffect> = when (state.step) {
+    PrepStep.TARE, PrepStep.TARE_FOR_POUR -> confirmTare()
+    PrepStep.DRIPPER, PrepStep.DOSE -> {
+      if (dripperFlow) secondTare()
+      emptyList()
+    }
+    PrepStep.POUR -> {
+      // La `BrewSession` armada recibe la misma tara y suma su propio desplazamiento: aquí solo se deja de recapturar.
+      if (dripperFlow) tareInPour = true
+      emptyList()
+    }
+  }
 
   /** "Tarar" en la app: envía la tara y espera su confirmación. */
   fun tare(nowMs: Long): List<PrepEffect> {
@@ -126,18 +190,33 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
     return listOf(PrepEffect.SendTare)
   }
 
-  /** "Saltar" en los pasos 1 y 3. */
-  fun skip(): List<PrepEffect> = if (state.step == PrepStep.TARE || state.step == PrepStep.TARE_FOR_POUR) confirmTare() else emptyList()
-
-  /** "Capturar ahora": toma el peso actual como dosis, sin esperar a que sea estable. */
-  fun captureNow(grams: Double): List<PrepEffect> {
-    if (state.step != PrepStep.DOSE || grams <= 0.0) return emptyList()
-    return captureDose(round1(grams))
+  /** "Saltar" en los pasos 1 y 3 (o 1 y 2 con gotero). */
+  fun skip(): List<PrepEffect> = when (state.step) {
+    PrepStep.TARE, PrepStep.TARE_FOR_POUR -> confirmTare()
+    PrepStep.DRIPPER -> skipDripper()
+    PrepStep.DOSE -> if (dripperFlow) skipDoseOverDripper() else emptyList()
+    PrepStep.POUR -> emptyList()
   }
 
-  /** "Saltar (sin dosis)": sigue sin dosis y sin recaptura. */
+  /**
+   * "Capturar ahora": toma el peso actual como dosis (o, en el paso del gotero, como gotero), sin esperar a que sea
+   * estable.
+   */
+  fun captureNow(grams: Double): List<PrepEffect> {
+    if (state.step == PrepStep.DRIPPER) return if (grams > 0.0) captureDripper(round1(grams)) else emptyList()
+    if (state.step != PrepStep.DOSE) return emptyList()
+    val increase = grams - doseBaseG
+    if (increase <= 0.0) return emptyList()
+    return if (dripperFlow) captureDoseAndArm(round1(increase)) else captureDose(round1(increase))
+  }
+
+  /**
+   * "Saltar (sin dosis)": sigue sin dosis y sin recaptura. Con gotero y una dosis conocida, el botón es «Saltar» y la
+   * conserva.
+   */
   fun skipDose(): List<PrepEffect> {
     if (state.step != PrepStep.DOSE) return emptyList()
+    if (dripperFlow) return skipDoseOverDripper()
     enter(PrepStep.TARE_FOR_POUR, state.copy(doseG = null, doseSkipped = true))
     return emptyList()
   }
@@ -153,14 +232,17 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   /** La báscula se desconectó: vuelve al paso 1 con la dosis, y avisa de la interrupción. */
   fun onDisconnected() {
     reset()
-    state = state.copy(step = PrepStep.TARE, waitingTare = false, stableProgress = 0f, interrupted = true)
+    state = forgetDripper(state).copy(step = PrepStep.TARE, waitingTare = false, stableProgress = 0f, interrupted = true)
   }
 
   /** La báscula volvió: puede haber perdido la tara, así que se empieza por el paso 1 (D24). */
   fun onReconnected() {
     reset()
-    state = state.copy(step = PrepStep.TARE, waitingTare = false, stableProgress = 0f, interrupted = false)
+    state = forgetDripper(state).copy(step = PrepStep.TARE, waitingTare = false, stableProgress = 0f, interrupted = false)
   }
+
+  /** El gotero capturado y las taras se pierden con la conexión: tras reconectar se vuelve a tarar la jarra. */
+  private fun forgetDripper(from: PrepState) = from.copy(dripperG = null, dripperSkipped = false, tareOffsetG = 0.0)
 
   // --- Tara ---
 
@@ -191,6 +273,10 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
   }
 
   private fun confirmTare(): List<PrepEffect> {
+    if (dripperFlow && state.step == PrepStep.TARE) {
+      enter(PrepStep.DRIPPER, state.copy(waitingTare = false))
+      return emptyList()
+    }
     val next = if (state.step == PrepStep.TARE) {
       if (state.doseG != null || state.doseSkipped) PrepStep.TARE_FOR_POUR else PrepStep.DOSE
     } else {
@@ -198,6 +284,76 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
     }
     enter(next, state.copy(waitingTare = false))
     return if (next == PrepStep.POUR) listOf(PrepEffect.Arm) else emptyList()
+  }
+
+  // --- Gotero (SPEC-014) ---
+
+  private fun stableDripper(grams: Double, nowMs: Long): List<PrepEffect> {
+    val stable = pushReading(grams, nowMs, minG = config.minDripperG, maxG = Double.MAX_VALUE) ?: return emptyList()
+    return captureDripper(round1(stable))
+  }
+
+  private fun captureDripper(dripper: Double): List<PrepEffect> {
+    doseBaseG = dripper
+    enter(PrepStep.DOSE, state.copy(dripperG = dripper, dripperSkipped = false))
+    return emptyList()
+  }
+
+  /** Sin gotero: la dosis será el aumento sobre la última lectura, y la sesión no detecta el levantamiento. */
+  private fun skipDripper(): List<PrepEffect> {
+    doseBaseG = lastValidG ?: 0.0
+    enter(PrepStep.DOSE, state.copy(dripperG = null, dripperSkipped = true))
+    return emptyList()
+  }
+
+  /**
+   * Una tara tras la de la jarra: la lectura previa a ella se suma a lo tarado y, en el paso de la dosis, se resta de la
+   * base para que la dosis siga siendo el aumento sobre el gotero. Sin lectura válida previa, lo tarado se desconoce.
+   */
+  private fun secondTare() {
+    val before = lastValidG
+    state = state.copy(tareOffsetG = if (before == null) null else state.tareOffsetG?.plus(before), stableProgress = 0f)
+    if (state.step == PrepStep.DOSE) doseBaseG = if (before == null) 0.0 else doseBaseG - before
+    window.clear()
+    // Tras tarar, la báscula marca cero hasta que cambie el peso.
+    lastValidG = 0.0
+  }
+
+  // --- Dosis con gotero ---
+
+  /**
+   * En el paso de la dosis con gotero la ventana estable se mide sobre el aumento de peso. Sin dosis conocida, el
+   * aumento (≥ 50 % del objetivo) es la dosis; con una conocida, una ventana entre el 50 % y el 150 % la sustituye si
+   * difiere más de 0,3 g.
+   */
+  private fun stableDoseOverDripper(grams: Double, nowMs: Long): List<PrepEffect> {
+    val known = state.doseG
+    val maxG = if (known != null) objectiveDoseG * config.recaptureMaxShare else Double.MAX_VALUE
+    val stable = pushReading(grams - doseBaseG, nowMs, minG = minDoseWeight(), maxG = maxG) ?: return emptyList()
+    val dose = round1(stable)
+    val keep = known != null && abs(dose - known) <= config.recaptureDeltaG
+    return captureDoseAndArm(if (keep) known!! else dose)
+  }
+
+  /** "Saltar" en el paso de la dosis: conserva la dosis conocida o sigue sin dosis. */
+  private fun skipDoseOverDripper(): List<PrepEffect> {
+    val known = state.doseG
+    return if (known != null) armWith(known, state.copy(beansDose = false)) else armWith(null, state.copy(doseG = null, doseSkipped = true))
+  }
+
+  private fun captureDoseAndArm(dose: Double): List<PrepEffect> =
+    armWith(dose, state.copy(doseG = dose, doseSkipped = false, beansDose = false))
+
+  /** Pasa a verter: fija la dosis y el gotero en la sesión y la arma, sin segunda tara. */
+  private fun armWith(dose: Double?, next: PrepState): List<PrepEffect> {
+    enter(PrepStep.POUR, next)
+    return listOf(PrepEffect.SetDose(dose), PrepEffect.SetDripper(state.dripperG, state.tareOffsetG), PrepEffect.Arm)
+  }
+
+  /** Mientras la sesión sigue armada, el café que se añade tras la captura corrige la dosis (hasta el 150 %). */
+  private fun recaptureArmed(grams: Double, nowMs: Long): List<PrepEffect> {
+    if (state.doseSkipped || tareInPour) return emptyList()
+    return recapture(grams - doseBaseG, nowMs)
   }
 
   // --- Dosis ---
@@ -274,6 +430,9 @@ class PrepFlow(private val objectiveDoseG: Double, private val config: PrepConfi
     zeroSinceMs = null
     sawWeight = false
     tareSentMs = 0L
+    lastValidG = null
+    doseBaseG = 0.0
+    tareInPour = false
   }
 
   private fun round1(value: Double): Double = Math.round(value * 10.0) / 10.0

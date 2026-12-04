@@ -746,10 +746,13 @@
     <string name="prep_stepper">Paso %1$d de 4</string>
     <string name="prep_step_label">Paso %1$d de 4 · %2$s</string>
     <string name="prep_step_tare">Tara</string>
+    <string name="prep_step_dripper">Gotero</string>
     <string name="prep_step_dose">Dosis</string>
     <string name="prep_step_tare_pour">Tara para verter</string>
     <string name="prep_step_pour">Vertido</string>
     <string name="prep_instruction_tare">Coloca el filtro y la jarra y tara</string>
+    <string name="prep_instruction_tare_jug">Pon la jarra y tara</string>
+    <string name="prep_instruction_dripper">Pon el gotero con el filtro enjuagado</string>
     <string name="prep_instruction_dose">Añade el café molido</string>
     <string name="prep_instruction_dose_target">Añade el café molido (%1$s)</string>
     <string name="prep_instruction_tare_pour">Tara otra vez y empieza a verter</string>

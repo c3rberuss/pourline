@@ -30,10 +30,15 @@ class BrewKeepAliveTest {
   private val summary =
     BrewSummary(60_000, 250.0, 4.0, 5.0, null, null, emptyMap(), emptyList(), null, FinishReason.MANUAL, false)
 
-  private fun open(phase: BrewPhase = BrewPhase.Armed, t0: Long? = null, savedBrew: SavedBrew? = null) = ScaleUiState(
+  private fun open(
+    phase: BrewPhase = BrewPhase.Armed,
+    t0: Long? = null,
+    savedBrew: SavedBrew? = null,
+    prep: PrepState = PrepState(step = PrepStep.DOSE),
+  ) = ScaleUiState(
     connection = ConnectionState.Ready,
     plan = plan,
-    prep = PrepState(step = PrepStep.DOSE),
+    prep = prep,
     brew = BrewState(phase, emptyList(), currentStability = null, currentLevel = null, t0MonoMs = t0),
     savedBrew = savedBrew,
   )
@@ -65,6 +70,14 @@ class BrewKeepAliveTest {
     assertEquals(PrepStep.DOSE, notice.prepStep)
     assertNull(notice.water)
     assertNull(notice.t0MonoMs)
+  }
+
+  @Test
+  fun `the notice carries the step number of the flow`() {
+    assertEquals(2, open().toBrewNotice().prepStepNumber)
+    assertEquals(3, open(prep = PrepState(step = PrepStep.DOSE, dripperFlow = true)).toBrewNotice().prepStepNumber)
+    assertEquals(2, open(prep = PrepState(step = PrepStep.DRIPPER, dripperFlow = true)).toBrewNotice().prepStepNumber)
+    assertNull(open(BrewPhase.Active(pouring = true), t0 = 0).toBrewNotice().prepStepNumber)
   }
 
   @Test
