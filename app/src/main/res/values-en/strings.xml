@@ -79,6 +79,8 @@
     <string name="brew_reason_manual">Finished manually</string>
     <string name="brew_reason_disconnected">Scale disconnected</string>
     <string name="brew_reason_max_duration">Maximum duration reached</string>
+    <string name="brew_reason_flow_stopped">Flow stopped</string>
+    <string name="brew_reason_cup_removed">Cup removed</string>
 
     <!-- Simulation -->
     <string name="sim_pour_stable">Simulate steady pour</string>

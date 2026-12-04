@@ -36,6 +36,7 @@ import dev.josueamaya.pourline.recipe.ResourcesRecipeTexts
  * Versión 7 (SPEC-006, enmienda 1): la tabla `grind_calibrations`, con los pares de calibración entre molinos.
  * Versión 8 (SPEC-012): `author`, `sourceUrl` y `catalogKey` en `recipes` y `referenceKey` en `brews`; las recetas de fábrica
  * pasan a ser recetas propias y una instalación nueva ya no las siembra.
+ * Versión 9 (SPEC-015): las columnas del espresso (cinco en `brews` y tres en `recipes`), en [MIGRATION_ESPRESSO].
  *
  * Las versiones 8 en adelante deben actualizar también los DTO de `backup` (SPEC-011 §3.8).
  */
@@ -76,7 +77,7 @@ abstract class HistoryDatabase : RoomDatabase() {
      * La versión del esquema. Una migración nueva (9 en adelante) obliga a revisar los DTO de `backup` y, si el cambio
      * afecta al formato, a subir su `formatVersion` (SPEC-011 §3.8).
      */
-    const val VERSION = 8
+    const val VERSION = 9
 
     const val FILE_NAME = "history.db"
 
@@ -87,7 +88,7 @@ abstract class HistoryDatabase : RoomDatabase() {
       texts: RecipeTexts = ResourcesRecipeTexts(context),
     ): HistoryDatabase =
       Room.databaseBuilder(context.applicationContext, HistoryDatabase::class.java, fileName)
-        .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts))
+        .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts), MIGRATION_ESPRESSO)
         .build()
 
     /** Para los tests: no toca el `history.db` real y empieza sin recetas. */

@@ -347,8 +347,8 @@ class BrewDaoTest {
     assertEquals(1L, entity.referenceId)
     assertEquals("V60 clásica", entity.referenceName)
     assertEquals(86, entity.fitScore)
-    assertEquals(target.curve.finalWaterG, entity.targetWaterG!!, 1e-9)
-    assertEquals(target.curve.endMs, entity.targetEndMs)
+    assertEquals(target.curve!!.finalWaterG, entity.targetWaterG!!, 1e-9)
+    assertEquals(target.curve!!.endMs, entity.targetEndMs)
     // Datos prellenados desde la referencia.
     assertEquals(BrewMethod.V60, entity.method)
     assertEquals(21.0, entity.grindValue!!, 0.0)
@@ -362,9 +362,9 @@ class BrewDaoTest {
     val stored = record.target!!
     assertFalse(record.targetError)
     // El formato guardado solo lleva los pasos POUR (D21): los SWIRL y WAIT no se persisten.
-    assertEquals(target.curve.stages.count { it.type == StageType.POUR }, stored.stages.size)
-    assertEquals(target.curve.finalWaterG, stored.finalWaterG, 0.005)
-    assertEquals(target.curve.waterAt(55_000), stored.waterAt(55_000), 0.005)
+    assertEquals(target.curve!!.stages.count { it.type == StageType.POUR }, stored.stages.size)
+    assertEquals(target.curve!!.finalWaterG, stored.finalWaterG, 0.005)
+    assertEquals(target.curve!!.waterAt(55_000), stored.waterAt(55_000), 0.005)
     assertEquals(86, repository.observe(id).first()!!.entity.fitScore)
   }
 
@@ -496,9 +496,9 @@ class BrewDaoTest {
     assertTrue(record.summary.pours.isEmpty())
     // La referencia se guarda como hoy, con la copia de la curva objetivo.
     assertEquals(ReferenceType.RECIPE, entity.referenceType)
-    assertEquals(target.curve.finalWaterG, entity.targetWaterG!!, 1e-9)
-    assertEquals(target.curve.endMs, entity.targetEndMs)
-    assertEquals(target.curve.points, record.target!!.points)
+    assertEquals(target.curve!!.finalWaterG, entity.targetWaterG!!, 1e-9)
+    assertEquals(target.curve!!.endMs, entity.targetEndMs)
+    assertEquals(target.curve!!.points, record.target!!.points)
     assertFalse(record.targetError)
   }
 

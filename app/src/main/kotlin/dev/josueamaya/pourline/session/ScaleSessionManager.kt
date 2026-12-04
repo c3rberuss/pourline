@@ -601,7 +601,11 @@ class ScaleSessionManager(
     _ui.update {
       it.copy(
         savedBrew = SavedBrew.Saving,
-        lastFit = used?.takeUnless { scaleless }?.let { u -> SessionFit(u.name, u.curve, u.fit) },
+        lastFit = used?.takeUnless { scaleless }?.let { u ->
+          val curve = u.curve
+          val fit = u.fit
+          if (curve != null && fit != null) SessionFit(u.name, curve, fit) else null
+        },
         lastBrew = LastBrew(startedAt, usedCoffee),
       )
     }

@@ -78,6 +78,8 @@
     <string name="brew_reason_manual">Terminada manualmente</string>
     <string name="brew_reason_disconnected">Báscula desconectada</string>
     <string name="brew_reason_max_duration">Duración máxima alcanzada</string>
+    <string name="brew_reason_flow_stopped">Dejó de caer café</string>
+    <string name="brew_reason_cup_removed">Taza retirada</string>
 
     <!-- Simulación -->
     <string name="sim_pour_stable">Simular vertido estable</string>

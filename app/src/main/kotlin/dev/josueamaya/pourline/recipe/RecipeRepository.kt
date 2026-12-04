@@ -146,6 +146,9 @@ class RecipeRepository(
       author = entity.author,
       sourceUrl = entity.sourceUrl,
       catalogKey = entity.catalogKey,
+      yieldG = entity.yieldG,
+      shotTimeMinS = entity.shotTimeMinS,
+      shotTimeMaxS = entity.shotTimeMaxS,
     )
   }
 
@@ -166,6 +169,9 @@ class RecipeRepository(
     author = recipe.author.cleaned(),
     sourceUrl = recipe.sourceUrl.cleaned(),
     catalogKey = recipe.catalogKey.cleaned(),
+    yieldG = recipe.yieldG,
+    shotTimeMinS = recipe.shotTimeMinS,
+    shotTimeMaxS = recipe.shotTimeMaxS,
   )
 
   private fun toStageEntities(recipe: Recipe) = recipe.stages.withDerivedWater().mapIndexed { i, stage ->

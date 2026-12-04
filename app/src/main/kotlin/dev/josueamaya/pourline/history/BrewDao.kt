@@ -90,7 +90,7 @@ abstract class BrewDao {
   @Query(
     "UPDATE brews SET name = :name, method = :method, methodOther = :methodOther, " +
       "grinderId = :grinderId, grindValue = :grindValue, grindLabel = :grindLabel, waterTempC = :waterTempC, " +
-      "notes = :notes, rating = :rating WHERE id = :id",
+      "notes = :notes, rating = :rating, preinfusionS = :preinfusionS WHERE id = :id",
   )
   protected abstract suspend fun updateDetailsRow(
     id: Long,
@@ -103,6 +103,7 @@ abstract class BrewDao {
     waterTempC: Double?,
     notes: String?,
     rating: Int?,
+    preinfusionS: Int?,
   )
 
   /** Reescribe la dosis, el agua y el ratio de una preparación sin báscula; en una con báscula no toca nada (SPEC-007 §3.5). */
@@ -164,6 +165,7 @@ abstract class BrewDao {
       normalized.waterTempC,
       normalized.notes,
       normalized.rating,
+      normalized.preinfusionS,
     )
     if (amounts != null) updateScalelessAmounts(id, amounts.doseG, amounts.waterG, amounts.ratio)
   }

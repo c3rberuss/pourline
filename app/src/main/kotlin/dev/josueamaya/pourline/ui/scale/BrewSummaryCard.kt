@@ -167,4 +167,6 @@ internal fun FinishReason.textRes(): Int = when (this) {
   FinishReason.MANUAL -> R.string.brew_reason_manual
   FinishReason.DISCONNECTED -> R.string.brew_reason_disconnected
   FinishReason.MAX_DURATION -> R.string.brew_reason_max_duration
+  FinishReason.FLOW_STOPPED -> R.string.brew_reason_flow_stopped
+  FinishReason.CUP_REMOVED -> R.string.brew_reason_cup_removed
 }

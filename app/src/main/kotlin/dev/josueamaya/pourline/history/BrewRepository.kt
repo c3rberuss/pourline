@@ -38,7 +38,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
       Triple(
         BrewCurveCodec.encode(finished.samples, summary.pours),
         BrewPreview.compute(finished.samples, summary.totalTimeMs, summary.totalWaterG),
-        target?.let { TargetCurveCodec.encode(it.curve) },
+        target?.curve?.let(TargetCurveCodec::encode),
       )
     }
     val entity = brewEntity(finished, context, preview)
@@ -252,5 +252,10 @@ internal fun brewEntity(finished: FinishedBrew, context: BrewContext, preview: B
     targetEndMs = target?.fit?.targetEndMs,
     fitScore = target?.fit?.score,
     scaleless = context.scaleless,
+    firstDropMs = finished.firstDropMs,
+    preinfusionS = details?.preinfusionS,
+    targetYieldG = context.espresso?.yieldG,
+    targetTimeMinS = context.espresso?.timeMinS,
+    targetTimeMaxS = context.espresso?.timeMaxS,
   )
 }

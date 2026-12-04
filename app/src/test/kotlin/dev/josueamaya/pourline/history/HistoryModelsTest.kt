@@ -61,4 +61,15 @@ class HistoryModelsTest {
     assertNull(BrewDetails(rating = -3).normalized().rating)
     assertNull(BrewDetails(rating = null).normalized().rating)
   }
+
+  @Test
+  fun `preinfusion is kept only for espresso and within 0 to 60 s`() {
+    assertEquals(0, BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 0).normalized().preinfusionS)
+    assertEquals(8, BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 8).normalized().preinfusionS)
+    assertEquals(60, BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 60).normalized().preinfusionS)
+    assertNull(BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 61).normalized().preinfusionS)
+    assertNull(BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = -1).normalized().preinfusionS)
+    assertNull(BrewDetails(method = BrewMethod.V60, preinfusionS = 8).normalized().preinfusionS)
+    assertNull(BrewDetails(method = null, preinfusionS = 8).normalized().preinfusionS)
+  }
 }

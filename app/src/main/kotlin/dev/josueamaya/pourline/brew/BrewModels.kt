@@ -17,7 +17,20 @@ enum class StabilityLevel { STABLE, IRREGULAR, TURBULENT }
 
 data class Pour(val index: Int, val startMs: Long, val endMs: Long, val waterG: Double)
 
-enum class FinishReason { INACTIVITY, TIMER_PAUSED, TIMER_RESET, MANUAL, DISCONNECTED, MAX_DURATION }
+/**
+ * Por qué terminó una sesión. `FLOW_STOPPED` y `CUP_REMOVED` son del espresso (SPEC-015): el café dejó de caer y se retiró
+ * la taza, respectivamente.
+ */
+enum class FinishReason {
+  INACTIVITY,
+  TIMER_PAUSED,
+  TIMER_RESET,
+  MANUAL,
+  DISCONNECTED,
+  MAX_DURATION,
+  FLOW_STOPPED,
+  CUP_REMOVED,
+}
 
 data class BrewSummary(
   val totalTimeMs: Long,
@@ -34,7 +47,7 @@ data class BrewSummary(
   /** `totalWaterG / dosis` en gramos; `null` sin dosis. */
   val finalRatio: Double?,
   val reason: FinishReason,
-  /** `true` si `reason == DISCONNECTED`. */
+  /** `true` si `reason` es `DISCONNECTED` o `CUP_REMOVED` (SPEC-015). */
   val interrupted: Boolean,
 )
 
@@ -83,4 +96,6 @@ data class FinishedBrew(
   val samples: List<BrewSample>,
   val summary: BrewSummary,
   val doseG: Double?,
+  /** Espresso (SPEC-015): ms desde t0 hasta las primeras gotas; `null` en un filtrado. */
+  val firstDropMs: Long? = null,
 )
