@@ -68,6 +68,7 @@ import dev.josueamaya.pourline.grinder.GrindFix
 import dev.josueamaya.pourline.history.BrewRepository
 import dev.josueamaya.pourline.recipe.StageType
 import dev.josueamaya.pourline.scale.ConnectionState
+import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.session.GrindSelection
 import dev.josueamaya.pourline.session.PrepState
 import dev.josueamaya.pourline.session.PrepStep
@@ -306,6 +307,7 @@ fun SessionScreen(
           onAdd = session::simulateAdd,
           onPour = session::simulatePour,
           onFollow = session::simulateTargetPour,
+          onLiftDripper = if (ui.prep?.dripperG != null && phase is BrewPhase.Active) session::simulateLiftDripper else null,
         )
       } else {
         null
@@ -389,17 +391,20 @@ private fun PrepPanel(
 ) {
   val unit = ui.unit
   val ready = ui.connection == ConnectionState.Ready
-  val stepNumber = prep.step.ordinal + 1
+  val stepNumber = prep.stepNumber
   val stepName = stringResource(
     when (prep.step) {
       PrepStep.TARE -> R.string.prep_step_tare
+      PrepStep.DRIPPER -> R.string.prep_step_dripper
       PrepStep.DOSE -> R.string.prep_step_dose
       PrepStep.TARE_FOR_POUR -> R.string.prep_step_tare_pour
       PrepStep.POUR -> R.string.prep_step_pour
     },
   )
   val instruction = when (prep.step) {
-    PrepStep.TARE -> stringResource(R.string.prep_instruction_tare)
+    // Con gotero la báscula se tara con la jarra sola (SPEC-014).
+    PrepStep.TARE -> stringResource(if (prep.dripperFlow) R.string.prep_instruction_tare_jug else R.string.prep_instruction_tare)
+    PrepStep.DRIPPER -> stringResource(R.string.prep_instruction_dripper)
     PrepStep.DOSE -> {
       val objective = ui.target?.nominalDoseG ?: ui.plan?.doseG
       if (objective != null) {
@@ -418,7 +423,7 @@ private fun PrepPanel(
     verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    PrepStepper(prep.step)
+    PrepStepper(prep.steps, prep.step)
     AntText(
       "${formatNumber(ui.weight, unit)} ${unit.symbol}",
       Modifier.fillMaxWidth().padding(vertical = AntTheme.spacing.lg).tourAnchor("prep_weight").testTag("prep_weight"),
@@ -432,12 +437,19 @@ private fun PrepPanel(
     )
     AntTitle(instruction, Modifier.fillMaxWidth().testTag("prep_instruction").semantics { liveRegion = LiveRegionMode.Polite }, level = 4)
     when (prep.step) {
+      PrepStep.DRIPPER -> AntProgress(
+        percent = prep.stableProgress * 100f,
+        modifier = Modifier.fillMaxWidth().testTag("prep_stability"),
+        showInfo = false,
+      )
       PrepStep.DOSE -> {
         AntProgress(
           percent = prep.stableProgress * 100f,
           modifier = Modifier.fillMaxWidth().testTag("prep_stability"),
           showInfo = false,
         )
+        DripperLine(prep, unit)
+        DoseLine(prep, unit, showMissing = false)
         val card by grind.state.collectAsStateWithLifecycle()
         GrindCard(
           state = card,
@@ -448,25 +460,47 @@ private fun PrepPanel(
           onOpenConverter = onOpenConverter,
         )
       }
-      PrepStep.TARE_FOR_POUR -> AntText(
-        prep.doseG?.let {
-          val dose = "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"
-          stringResource(if (prep.beansDose) R.string.prep_beans_value else R.string.prep_dose_value, dose)
-        }
-          ?: stringResource(R.string.prep_no_dose),
-        Modifier.fillMaxWidth().testTag("prep_dose"),
-      )
+      PrepStep.TARE_FOR_POUR -> DoseLine(prep, unit, showMissing = true)
+      // Con gotero, el último paso recuerda lo que se pesó: el gotero y la dosis.
+      PrepStep.POUR -> if (prep.dripperFlow) {
+        DripperLine(prep, unit)
+        DoseLine(prep, unit, showMissing = true)
+      }
       else -> Unit
     }
     if (prep.waitingTare) {
       AntText(stringResource(R.string.prep_waiting_tare), Modifier.fillMaxWidth().testTag("prep_waiting_tare"), type = AntTextType.Secondary)
     }
-    PrepButtons(prep.step, ready, ui.weight > 0, session)
+    PrepButtons(prep.step, ready, ui.weight > 0, prep.doseG != null, session)
   }
 }
 
+/** "Gotero: 312 g", solo si se capturó (SPEC-014 D31). */
 @Composable
-private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, session: ScaleSessionManager) {
+private fun DripperLine(prep: PrepState, unit: WeightUnit) {
+  val dripper = prep.dripperG ?: return
+  AntText(
+    stringResource(R.string.prep_dripper_value, "${formatNumber(fromGrams(dripper, unit), unit)} ${unit.symbol}"),
+    Modifier.fillMaxWidth().testTag("prep_dripper"),
+  )
+}
+
+/** La dosis conocida ("Dosis: 15 g"); con [showMissing], "Sin dosis" si no hay (SPEC-014 D32). */
+@Composable
+private fun DoseLine(prep: PrepState, unit: WeightUnit, showMissing: Boolean) {
+  val dose = prep.doseG
+  if (dose == null && !showMissing) return
+  AntText(
+    dose?.let {
+      val shown = "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"
+      stringResource(if (prep.beansDose) R.string.prep_beans_value else R.string.prep_dose_value, shown)
+    } ?: stringResource(R.string.prep_no_dose),
+    Modifier.fillMaxWidth().testTag("prep_dose"),
+  )
+}
+
+@Composable
+private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, hasDose: Boolean, session: ScaleSessionManager) {
   when (step) {
     PrepStep.TARE, PrepStep.TARE_FOR_POUR -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
       AntButton(
@@ -476,6 +510,22 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
         type = AntButtonType.Primary,
         size = AntSize.Large,
         enabled = ready,
+      )
+      AntButton(
+        stringResource(R.string.prep_skip),
+        onClick = session::prepSkip,
+        modifier = Modifier.weight(1f).testTag("prep_skip"),
+        size = AntSize.Large,
+      )
+    }
+    PrepStep.DRIPPER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+      AntButton(
+        stringResource(R.string.prep_capture),
+        onClick = session::prepCaptureNow,
+        modifier = Modifier.weight(1f).testTag("prep_capture"),
+        type = AntButtonType.Primary,
+        size = AntSize.Large,
+        enabled = ready && hasWeight,
       )
       AntButton(
         stringResource(R.string.prep_skip),
@@ -494,7 +544,8 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
         enabled = ready && hasWeight,
       )
       AntButton(
-        stringResource(R.string.prep_skip_dose),
+        // Con la dosis ya conocida (la de los granos pesados), saltar no la pierde: basta "Saltar".
+        stringResource(if (hasDose) R.string.prep_skip else R.string.prep_skip_dose),
         onClick = session::prepSkipDose,
         modifier = Modifier.weight(1f).testTag("prep_skip_dose"),
         size = AntSize.Large,
@@ -513,23 +564,24 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, sess
 
 /** Los cuatro pasos: hecho (marca), actual (resaltado) y pendiente. */
 @Composable
-private fun PrepStepper(current: PrepStep) {
+private fun PrepStepper(steps: List<PrepStep>, current: PrepStep) {
   val colors = AntTheme.colors
-  val description = stringResource(R.string.prep_stepper, current.ordinal + 1)
+  val currentIndex = steps.indexOf(current)
+  val description = stringResource(R.string.prep_stepper, currentIndex + 1)
   Row(
     Modifier.fillMaxWidth().tourAnchor("prep_stepper").testTag("prep_stepper").semantics { contentDescription = description },
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PrepStep.entries.forEachIndexed { index, step ->
+    steps.forEachIndexed { index, step ->
       if (index > 0) {
         Box(
           Modifier
             .weight(1f)
             .height(2.dp)
-            .background(if (step.ordinal <= current.ordinal) colors.primary.base else colors.fill),
+            .background(if (index <= currentIndex) colors.primary.base else colors.fill),
         )
       }
-      val done = step.ordinal < current.ordinal
+      val done = index < currentIndex
       val active = step == current
       Box(
         Modifier

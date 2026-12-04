@@ -218,8 +218,7 @@ class TabsNavigationTest {
     val driver = SessionDriver(rule, env)
     driver.connect()
     driver.start()
-    driver.tare()
-    driver.waitStep(PrepStep.DOSE)
+    driver.tareToDose()
     driver.waitFor("grind_card_add")
     rule.onNodeWithTag("grind_card_add").performScrollTo().performClick()
 

@@ -93,6 +93,7 @@ internal data class BrewDto(
   val targetYieldG: Double? = null,
   val targetTimeMinS: Int? = null,
   val targetTimeMaxS: Int? = null,
+  val beverageG: Double? = null,
 )
 
 @Serializable

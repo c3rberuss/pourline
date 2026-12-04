@@ -62,6 +62,7 @@
     <!-- Resumen -->
     <string name="brew_summary_title">Resumen</string>
     <string name="brew_summary_total_time">Tiempo total</string>
+    <string name="brew_summary_beverage">Bebida</string>
     <string name="brew_summary_total_water">Agua total</string>
     <string name="brew_summary_avg_flow">Flujo medio</string>
     <string name="brew_summary_max_flow">Flujo máximo</string>
@@ -81,10 +82,12 @@
     <string name="brew_reason_max_duration">Duración máxima alcanzada</string>
     <string name="brew_reason_flow_stopped">Dejó de caer café</string>
     <string name="brew_reason_cup_removed">Taza retirada</string>
+    <string name="brew_reason_dripper_lifted">Gotero levantado</string>
 
     <!-- Simulación -->
     <string name="sim_pour_stable">Simular vertido estable</string>
     <string name="sim_pour_irregular">Simular vertido irregular</string>
+    <string name="sim_lift_dripper">Levantar gotero</string>
 
     <!-- Ajustes -->
     <string name="settings_title">Ajustes</string>
@@ -153,6 +156,8 @@
     <string name="brew_edit_water_error">Más de 0 y hasta 1000 g, con un decimal como máximo.</string>
     <string name="brew_edit_preinfusion">Preinfusión (s)</string>
     <string name="brew_edit_preinfusion_error">De 0 a 60 s, en segundos enteros.</string>
+    <string name="brew_edit_beverage">Bebida (g)</string>
+    <string name="brew_edit_beverage_error">Más de 0 y hasta 1000 g, con un decimal como máximo.</string>
     <string name="brew_edit_temp_error">Escribe un valor de 0 a 100 con un decimal como máximo</string>
     <string name="brew_edit_notes">Notas de cata</string>
     <string name="brew_edit_rating">Valoración</string>
@@ -798,10 +803,13 @@
     <string name="prep_stepper">Paso %1$d de 4</string>
     <string name="prep_step_label">Paso %1$d de 4 · %2$s</string>
     <string name="prep_step_tare">Tara</string>
+    <string name="prep_step_dripper">Gotero</string>
     <string name="prep_step_dose">Dosis</string>
     <string name="prep_step_tare_pour">Tara para verter</string>
     <string name="prep_step_pour">Vertido</string>
     <string name="prep_instruction_tare">Coloca el filtro y la jarra y tara</string>
+    <string name="prep_instruction_tare_jug">Pon la jarra y tara</string>
+    <string name="prep_instruction_dripper">Pon el gotero con el filtro enjuagado</string>
     <string name="prep_instruction_dose">Añade el café molido</string>
     <string name="prep_instruction_dose_target">Añade el café molido (%1$s)</string>
     <string name="prep_instruction_tare_pour">Tara otra vez y empieza a verter</string>
@@ -817,6 +825,7 @@
     <string name="countdown_cancel">Cancelar</string>
     <string name="prep_waiting_tare">Esperando la tara…</string>
     <string name="prep_dose_value">Dosis: %1$s</string>
+    <string name="prep_dripper_value">Gotero: %1$s</string>
     <string name="prep_instruction_add_ground">Añade el café molido, tara y empieza a verter</string>
     <string name="prep_beans_value">Dosis (granos pesados): %1$s</string>
     <string name="weigh_beans_open">Pesar granos</string>
@@ -830,11 +839,12 @@
     <string name="weigh_beans_use">Usar</string>
     <string name="weigh_beans_use_value">Usar %1$s g</string>
     <string name="weigh_beans_disconnected">La báscula no está conectada. Vuelve a Preparar para conectarla.</string>
-    <string name="weigh_beans_footnote">Lo que peses pasa a ser la dosis de Preparar. Al empezar se salta el paso de la dosis: tras tarar el filtro, añade el café molido y la app tomará su peso.</string>
+    <string name="weigh_beans_footnote">Lo que peses pasa a ser la dosis de Preparar. En la sesión, cuando te pida el café molido, añádelo y la app tomará su peso.</string>
     <string name="prep_no_dose">Sin dosis</string>
     <string name="summary_saved">Preparación guardada</string>
     <string name="summary_saving">Guardando la preparación…</string>
     <string name="summary_failed">No se pudo guardar la preparación</string>
+    <string name="summary_beverage">Bebida: %1$s</string>
     <string name="summary_dose">Dosis</string>
     <string name="summary_ratio_coffee">Ratio %1$s · Café %2$s</string>
     <string name="summary_ratio">Ratio %1$s</string>
@@ -1185,7 +1195,7 @@
 
     <!-- session_prep -->
     <string name="tour_session_prep_stepper_title">Antes de verter</string>
-    <string name="tour_session_prep_stepper_body">Cuatro pasos: tarar, pesar el café, tarar de nuevo y verter.</string>
+    <string name="tour_session_prep_stepper_body">Cuatro pasos antes de verter. Cada uno avanza solo al tarar o al detectar el peso.</string>
     <string name="tour_session_prep_weight_title">Peso en vivo</string>
     <string name="tour_session_prep_weight_body">Lo que marca la báscula ahora mismo.</string>
     <string name="tour_session_prep_actions_title">Tarar o saltar</string>

@@ -8,7 +8,16 @@ import dev.josueamaya.pourline.grinder.GrindSetting
 import dev.josueamaya.pourline.protocol.ScaleModel
 import dev.josueamaya.pourline.protocol.WeightUnit
 
-enum class BrewMethod { V60, KALITA_WAVE, CHEMEX, ORIGAMI, AEROPRESS, FRENCH_PRESS, ESPRESSO, COLD_BREW, MOKA, OTHER }
+enum class BrewMethod { V60, V60_NEO, KALITA_WAVE, CHEMEX, ORIGAMI, AEROPRESS, FRENCH_PRESS, ESPRESSO, COLD_BREW, MOKA, OTHER }
+
+/**
+ * Los métodos en los que se levanta el gotero de la jarra al terminar (SPEC-014): con ellos los pasos previos pesan el
+ * gotero y la sesión acaba al levantarlo. Es el único sitio que decide el alcance.
+ */
+val DRIPPER_METHODS: Set<BrewMethod> = setOf(BrewMethod.V60, BrewMethod.V60_NEO, BrewMethod.KALITA_WAVE, BrewMethod.ORIGAMI)
+
+/** `true` si el método levanta el gotero al terminar ([DRIPPER_METHODS]). */
+val BrewMethod.liftsDripper: Boolean get() = this in DRIPPER_METHODS
 
 /** [coffeeId] es el café del catálogo; las preparaciones antiguas sin vínculo solo salen con "Todos" (D33). */
 data class BrewFilter(val coffeeId: Long? = null, val method: BrewMethod? = null)

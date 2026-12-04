@@ -8,6 +8,13 @@ import org.junit.Test
 class HistoryModelsTest {
 
   @Test
+  fun `only V60, V60 NEO, Kalita Wave and Origami lift the dripper`() {
+    val lifting = BrewMethod.entries.filter { it.liftsDripper }
+    assertEquals(listOf(BrewMethod.V60, BrewMethod.V60_NEO, BrewMethod.KALITA_WAVE, BrewMethod.ORIGAMI), lifting)
+    assertEquals(lifting.toSet(), DRIPPER_METHODS)
+  }
+
+  @Test
   fun `canonicalCoffee reuses the existing spelling ignoring case and accents`() {
     assertEquals("Etiopía", canonicalCoffee("etiopía ", listOf("Kenia", "Etiopía")))
     assertEquals("Etiopía", canonicalCoffee("ETIOPÍA", listOf("Etiopía")))

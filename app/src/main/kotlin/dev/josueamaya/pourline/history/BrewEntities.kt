@@ -105,6 +105,8 @@ data class BrewEntity(
   val targetYieldG: Double? = null,
   val targetTimeMinS: Int? = null,
   val targetTimeMaxS: Int? = null,
+  /** El peso de la bebida en la jarra, en gramos (SPEC-014); `null` si no se midió ni se escribió. */
+  val beverageG: Double? = null,
 )
 
 /** Muestras y vertidos codificados con [BrewCurveCodec]. 1:1 con [BrewEntity]. */

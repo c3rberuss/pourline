@@ -102,6 +102,14 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
     withContext(Dispatchers.IO + NonCancellable) { dao.applyDetails(id, details, amounts) }
   }
 
+  /**
+   * Como [updateDetails], y escribe también el peso de la bebida (`null` la vacía), en la misma transacción. Es la que usa
+   * la edición del historial; [updateDetails] no toca la bebida.
+   */
+  suspend fun updateEdit(id: Long, details: BrewDetails, amounts: PlannedAmounts?, beverageG: Double?) {
+    withContext(Dispatchers.IO + NonCancellable) { dao.applyEdit(id, details, amounts, beverageG) }
+  }
+
   /** Escribe la preinfusión de un espresso guardado (SPEC-015); en una preparación de otro método no toca nada. */
   suspend fun updatePreinfusion(id: Long, preinfusionS: Int) {
     withContext(Dispatchers.IO + NonCancellable) { dao.updatePreinfusion(id, preinfusionS) }
@@ -207,6 +215,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
       finalRatio = entity.finalRatio,
       reason = entity.finishReason,
       interrupted = entity.interrupted,
+      beverageG = entity.beverageG,
     ),
     curveError = curve.error,
     target = target.curve,
@@ -261,6 +270,7 @@ internal fun brewEntity(finished: FinishedBrew, context: BrewContext, preview: B
     targetEndMs = target?.fit?.targetEndMs,
     fitScore = target?.fit?.score,
     scaleless = context.scaleless,
+    beverageG = summary.beverageG,
     firstDropMs = finished.firstDropMs,
     preinfusionS = details?.preinfusionS,
     targetYieldG = context.espresso?.yieldG,

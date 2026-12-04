@@ -67,6 +67,9 @@ class BrewEditViewModel(
   /** El café vinculado al abrir si está archivado: el selector lo ofrece aunque ya no esté entre los elegibles. */
   val linkedArchived: StateFlow<CoffeeListItem?> = _linkedArchived.asStateFlow()
 
+  /** La bebida tal como está guardada: el formulario la redondea a un decimal y, si no se toca, no se reescribe. */
+  private var storedBeverageG: Double? = null
+
   /** `true` entre "Nuevo café" y el alta que se elige sola (D23). */
   private var awaitingNewCoffee = false
 
@@ -92,7 +95,9 @@ class BrewEditViewModel(
         ),
         choice,
         amounts = if (entity.scaleless) PlannedAmounts(entity.doseG, entity.totalWaterG) else null,
+        beverageG = entity.beverageG,
       )
+      storedBeverageG = entity.beverageG
       _initial.value = loaded
       _form.value = loaded
       _startedAtEpochMs.value = entity.startedAtEpochMs
@@ -138,7 +143,13 @@ class BrewEditViewModel(
     viewModelScope.launch {
       // La copia de texto del ajuste se regenera con el molino vivo (D17).
       val grinder = current.grind.liveGrinderId?.let { grinderRepository.get(it) }
-      repository.updateDetails(id, current.toDetails().copy(grind = current.grind.toSetting(grinder, grindTexts)).normalized(), amounts)
+      val details = current.toDetails().copy(grind = current.grind.toSetting(grinder, grindTexts)).normalized()
+      val beverageG = when {
+        current.isEspresso -> null
+        current.beverage == _initial.value.beverage -> storedBeverageG
+        else -> current.beverageG()
+      }
+      repository.updateEdit(id, details, amounts, beverageG)
       if (current.coffee.needsLinkWrite(initialChoice)) repository.setCoffee(id, current.coffee.linkedId)
       _status.value = BrewEditStatus.Saved
     }

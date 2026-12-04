@@ -149,6 +149,28 @@ class GrindConverterTest {
   }
 
   @Test
+  fun `a V60 NEO recipe suggests with the V60 range of a grinder without a V60 NEO range`() {
+    // Uno tiene V60 16–24 y ningún rango V60 NEO.
+    assertEquals(20.0, GrindConverter.suggested(BrewMethod.V60_NEO, uno)!!, 0.0)
+  }
+
+  @Test
+  fun `a V60 NEO range of its own wins over the V60 one`() {
+    val own = uno.copy(ranges = uno.ranges + (BrewMethod.V60_NEO to GrindRange(30.0, 36.0)))
+    assertEquals(33.0, GrindConverter.suggested(BrewMethod.V60_NEO, own)!!, 0.0)
+    assertEquals(20.0, GrindConverter.suggested(BrewMethod.V60, own)!!, 0.0)
+  }
+
+  @Test
+  fun `other methods have no fallback`() {
+    // Dos no tiene rango de Kalita Wave y el de V60 no se usa de respaldo.
+    assertEquals(null, GrindConverter.suggested(BrewMethod.KALITA_WAVE, dos))
+    // El respaldo es de V60 NEO hacia V60, no al revés.
+    val onlyNeo = uno.copy(ranges = mapOf(BrewMethod.V60_NEO to GrindRange(30.0, 36.0)))
+    assertEquals(null, GrindConverter.suggested(BrewMethod.V60, onlyNeo))
+  }
+
+  @Test
   fun `the same grinder is exact without pairs or curves`() {
     assertEquals(Conversion.Exact(7.0), curves(7.0, sinCurva, sinCurva))
     assertEquals(Conversion.Exact(7.0), calibrated(7.0, uno, uno, 1.0 to 2.0))

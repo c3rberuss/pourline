@@ -152,6 +152,7 @@ private fun BrewEntity.toDto() = BrewDto(
   targetYieldG = targetYieldG,
   targetTimeMinS = targetTimeMinS,
   targetTimeMaxS = targetTimeMaxS,
+  beverageG = beverageG,
 )
 
 private fun BrewDto.toEntity() = BrewEntity(
@@ -199,6 +200,7 @@ private fun BrewDto.toEntity() = BrewEntity(
   targetYieldG = targetYieldG,
   targetTimeMinS = targetTimeMinS,
   targetTimeMaxS = targetTimeMaxS,
+  beverageG = beverageG,
 )
 
 private fun RecipeEntity.toDto() = RecipeDto(

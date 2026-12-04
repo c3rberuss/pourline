@@ -118,6 +118,14 @@ internal fun SessionSummary(
         else -> null
       }
       line?.let { AntText(it, Modifier.testTag("summary_ratio"), type = AntTextType.Secondary) }
+      // Con el registro guardado manda la entidad: una edición desde "Añadir detalles" se ve al volver.
+      val beverageG = if (entity != null) entity.beverageG else summary.beverageG
+      beverageG?.let {
+        AntText(
+          stringResource(R.string.summary_beverage, "${formatNumber(fromGrams(it, unit), unit)} ${unit.symbol}"),
+          Modifier.testTag("summary_beverage"),
+        )
+      }
       entity?.rating?.let { rating ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           AntText(stringResource(R.string.brew_detail_rating), Modifier.weight(1f), type = AntTextType.Secondary)

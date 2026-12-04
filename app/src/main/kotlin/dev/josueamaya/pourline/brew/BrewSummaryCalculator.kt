@@ -15,6 +15,7 @@ fun summarize(
   reason: FinishReason,
   doseG: Double?,
   config: BrewConfig = BrewConfig(),
+  beverageG: Double? = null,
 ): BrewSummary {
   var flowWeight = 0.0
   var flowSum = 0.0
@@ -59,5 +60,6 @@ fun summarize(
     finalRatio = doseG?.takeIf { it > 0 }?.let { totalWater / it },
     reason = reason,
     interrupted = reason == FinishReason.DISCONNECTED,
+    beverageG = beverageG,
   )
 }

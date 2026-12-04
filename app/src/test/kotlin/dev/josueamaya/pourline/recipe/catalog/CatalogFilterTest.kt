@@ -65,6 +65,13 @@ class CatalogFilterTest {
   }
 
   @Test
+  fun `V60 NEO is offered after V60 when the catalog has it`() {
+    val neo = item("Neo", null, BrewMethod.V60_NEO, key = "neo")
+    assertEquals(listOf(BrewMethod.V60, BrewMethod.V60_NEO), catalogMethods(listOf(neo, nemo)))
+    assertEquals(listOf("neo"), keys(filterCatalog(listOf(neo, nemo, boen), "", BrewMethod.V60_NEO)))
+  }
+
+  @Test
   fun `the file order is kept`() {
     assertEquals(listOf("clever", "boen", nemo.key), keys(filterCatalog(listOf(clever, boen, nemo), "", null)))
     assertEquals(listOf("hoffmann", nemo.key), keys(filterCatalog(listOf(hoffmann, nemo), "v60", null)))

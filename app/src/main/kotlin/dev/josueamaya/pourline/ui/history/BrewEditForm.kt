@@ -79,6 +79,8 @@ data class BrewEditForm(
   /** Gramos, como se escriben; vacía si la preparación no tiene dosis. Solo cuenta con [scaleless]. */
   val dose: String = "",
   val water: String = "",
+  /** Gramos de bebida en la taza, como se escriben; vacía si no se pesó. Vale en toda preparación (SPEC-014 US-6). */
+  val beverage: String = "",
   /** Segundos de preinfusión, como se escriben (SPEC-015); vacío si no hay. Solo cuenta con el método espresso. */
   val preinfusion: String = "",
 ) {
@@ -95,10 +97,19 @@ data class BrewEditForm(
   /** El agua (en un espresso, el rendimiento) de una preparación sin báscula es obligatoria, sea cual sea el método. */
   val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
 
+  /**
+   * Una bebida vacía vale (no se pesó); escrita, más de 0 y hasta 1000 g con un decimal. Un espresso no tiene bebida
+   * aparte: su rendimiento es el agua (SPEC-015), así que ahí no cuenta.
+   */
+  val beverageInvalid: Boolean get() = !isEspresso && beverage.isNotBlank() && parseBrewWater(beverage) == null
+
   /** Vacía vale; escrita, segundos enteros de 0 a 60. */
   val preinfusionInvalid: Boolean get() = isEspresso && preinfusion.isNotBlank() && parsePreinfusion(preinfusion) == null
 
-  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !preinfusionInvalid
+  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !beverageInvalid && !preinfusionInvalid
+
+  /** El peso de la bebida escrito; `null` si está vacío, no vale o es un espresso. */
+  fun beverageG(): Double? = if (isEspresso) null else parseBrewWater(beverage)
 
   /** Las cantidades escritas; `null` sin báscula o si no valen. */
   fun amounts(): PlannedAmounts? {
@@ -128,7 +139,12 @@ data class BrewEditForm(
 
   companion object {
     /** Con [amounts] (solo en una preparación sin báscula) el formulario también edita la dosis y el agua. */
-    fun from(details: BrewDetails, coffee: CoffeeChoice = CoffeeChoice.None, amounts: PlannedAmounts? = null) = BrewEditForm(
+    fun from(
+      details: BrewDetails,
+      coffee: CoffeeChoice = CoffeeChoice.None,
+      amounts: PlannedAmounts? = null,
+      beverageG: Double? = null,
+    ) = BrewEditForm(
       name = details.name.orEmpty(),
       coffee = coffee,
       method = details.method,
@@ -140,6 +156,7 @@ data class BrewEditForm(
       scaleless = amounts != null,
       dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
       water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
+      beverage = beverageG?.let(::formatOneDecimal).orEmpty(),
       preinfusion = details.preinfusionS?.toString().orEmpty(),
     )
 

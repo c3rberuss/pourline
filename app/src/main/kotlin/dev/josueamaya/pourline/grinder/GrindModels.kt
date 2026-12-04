@@ -49,3 +49,10 @@ data class Grinder(
   val primaryUnit: GrindUnit get() = units.first().unit
   val baseUnit: GrindUnit get() = units.last().unit
 }
+
+/**
+ * El rango de [method] en este molino. Un molino sin rango `V60_NEO` usa el de `V60` (SPEC-014); uno con rango propio
+ * `V60_NEO` usa el suyo.
+ */
+fun Grinder.rangeFor(method: BrewMethod): GrindRange? =
+  ranges[method] ?: if (method == BrewMethod.V60_NEO) ranges[BrewMethod.V60] else null

@@ -103,7 +103,7 @@ object GrindConverter {
 
   /** El punto medio del rango de [method] en [grinder], ajustado al paso, o `null` sin rango (receta sin ajuste). */
   fun suggested(method: BrewMethod?, grinder: Grinder): Double? {
-    val range = method?.let { grinder.ranges[it] } ?: return null
+    val range = method?.let { grinder.rangeFor(it) } ?: return null
     return snap((range.min + range.max) / 2, grinder)
   }
 }

@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import dev.josueamaya.pourline.backup.BackupDao
 import dev.josueamaya.pourline.coffee.CoffeeConverters
 import dev.josueamaya.pourline.coffee.CoffeeDao
@@ -24,6 +25,22 @@ import dev.josueamaya.pourline.recipe.RecipeTexts
 import dev.josueamaya.pourline.recipe.ResourcesRecipeTexts
 
 /**
+ * Todas las migraciones del esquema, de la 1 → 2 a la última. La usan la base real y `HistoryMigrationTest`, para que
+ * una migración nueva se añada en un solo sitio.
+ */
+fun historyMigrations(texts: RecipeTexts): Array<Migration> = arrayOf(
+  migration1To2(texts),
+  MIGRATION_2_3,
+  MIGRATION_3_4,
+  MIGRATION_4_5,
+  MIGRATION_5_6,
+  MIGRATION_6_7,
+  migration7To8(texts),
+  MIGRATION_ESPRESSO,
+  MIGRATION_9_10,
+)
+
+/**
  * Base de datos del historial y de las recetas. Todo cambio de esquema posterior a la versión 2 exige una
  * `Migration` con su test: no se usa `fallbackToDestructiveMigration`.
  *
@@ -37,6 +54,7 @@ import dev.josueamaya.pourline.recipe.ResourcesRecipeTexts
  * Versión 8 (SPEC-012): `author`, `sourceUrl` y `catalogKey` en `recipes` y `referenceKey` en `brews`; las recetas de fábrica
  * pasan a ser recetas propias y una instalación nueva ya no las siembra.
  * Versión 9 (SPEC-015): las columnas del espresso (cinco en `brews` y tres en `recipes`), en [MIGRATION_ESPRESSO].
+ * Versión 10 (SPEC-014): `beverageG` en `brews`, el peso de la bebida al levantar el gotero.
  *
  * Las versiones 8 en adelante deben actualizar también los DTO de `backup` (SPEC-011 §3.8).
  */
@@ -77,7 +95,7 @@ abstract class HistoryDatabase : RoomDatabase() {
      * La versión del esquema. Una migración nueva (9 en adelante) obliga a revisar los DTO de `backup` y, si el cambio
      * afecta al formato, a subir su `formatVersion` (SPEC-011 §3.8).
      */
-    const val VERSION = 9
+    const val VERSION = 10
 
     const val FILE_NAME = "history.db"
 
@@ -88,7 +106,7 @@ abstract class HistoryDatabase : RoomDatabase() {
       texts: RecipeTexts = ResourcesRecipeTexts(context),
     ): HistoryDatabase =
       Room.databaseBuilder(context.applicationContext, HistoryDatabase::class.java, fileName)
-        .addMigrations(migration1To2(texts), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, migration7To8(texts), MIGRATION_ESPRESSO)
+        .addMigrations(*historyMigrations(texts))
         .build()
 
     /** Para los tests: no toca el `history.db` real y empieza sin recetas. */

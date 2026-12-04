@@ -85,9 +85,7 @@ class ScaleSessionManagerCountdownTest {
     manager.connect(ScaleTarget.Real("00:11:22:33:44:55", "Test"))
     assertEquals(ConnectionState.Ready, ui.connection)
     manager.startSession(plan)
-    manager.prepSkip()
-    manager.prepSkipDose()
-    manager.prepSkip()
+    manager.skipPrepSteps()
     assertEquals(PrepStep.POUR, ui.prep!!.step)
     connection.sent.clear()
   }

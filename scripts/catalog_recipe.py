@@ -50,12 +50,13 @@ CATALOG = ROOT / "catalog" / "recipes.json"
 GRINDERS = ROOT / "app" / "src" / "main" / "assets" / "grinders" / "catalog.json"
 ANNEX = ROOT / "docs" / "specs" / "anexo-catalogo-recetas.md"
 
-METHODS = ["V60", "KALITA_WAVE", "CHEMEX", "ORIGAMI", "AEROPRESS", "FRENCH_PRESS", "MOKA", "OTHER"]
+METHODS = ["V60", "V60_NEO", "KALITA_WAVE", "CHEMEX", "ORIGAMI", "AEROPRESS", "FRENCH_PRESS", "MOKA", "OTHER"]
 STAGE_TYPES = ["POUR", "SWIRL", "WAIT", "ACTION"]
 ROASTS = ["LIGHT", "MEDIUM", "DARK"]
 MAX_LIGHT_ONLY = 10
 METHOD_KEYWORDS = {
     "V60": ["v60"],
+    "V60_NEO": ["v60 neo", "neo"],
     "KALITA_WAVE": ["kalita"],
     "CHEMEX": ["chemex"],
     "ORIGAMI": ["origami"],

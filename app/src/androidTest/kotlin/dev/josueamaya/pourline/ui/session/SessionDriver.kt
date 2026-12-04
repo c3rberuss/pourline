@@ -85,14 +85,46 @@ class SessionDriver(private val rule: ComposeTestRule, val env: TestAppDependenc
     waitGone("session_options_sheet")
   }
 
-  /** Recorre los pasos 1 a 3 con la báscula simulada y deja la sesión armada (paso de verter). */
-  fun reachPourStep(dose: Double = 15.0) {
+  /** `true` si la receta de la sesión pide los pasos con gotero (V60, V60 NEO, Kalita u Origami). */
+  fun dripperFlow(): Boolean = manager.ui.value.prep?.dripperFlow == true
+
+  /** Pulsa "Saltar" del paso actual. */
+  fun skip() {
+    waitFor("prep_skip")
+    node("prep_skip").performClick()
+  }
+
+  /** Tara y, con gotero, salta el paso del gotero: llega al paso de la dosis, sea cual sea el flujo. */
+  fun tareToDose() {
+    tare()
+    rule.waitUntil(15_000) { step() == PrepStep.DRIPPER || step() == PrepStep.DOSE }
+    if (step() == PrepStep.DRIPPER) {
+      skip()
+      waitStep(PrepStep.DOSE)
+    }
+  }
+
+  /**
+   * Recorre los pasos previos con la báscula simulada y deja la sesión armada (paso de verter). Con gotero, pone
+   * [dripper] en el paso del gotero o, sin él, lo salta; la dosis se añade encima. Sin gotero, el flujo clásico.
+   */
+  fun reachPourStep(dose: Double = 15.0, dripper: Double? = null) {
     start()
     tare()
-    waitStep(PrepStep.DOSE)
+    rule.waitUntil(15_000) { step() == PrepStep.DRIPPER || step() == PrepStep.DOSE }
+    if (step() == PrepStep.DRIPPER) {
+      if (dripper != null) {
+        addWeight(dripper)
+      } else {
+        skip()
+      }
+      waitStep(PrepStep.DOSE)
+    }
     addWeight(dose)
-    waitStep(PrepStep.TARE_FOR_POUR)
-    tare()
+    if (!dripperFlow()) {
+      waitStep(PrepStep.TARE_FOR_POUR)
+      tare()
+    }
     waitStep(PrepStep.POUR)
   }
 

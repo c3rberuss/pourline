@@ -293,9 +293,21 @@ fun rampSamples(totalMs: Long = 100_000, totalG: Double = 250.0): List<BrewSampl
  */
 fun ScaleSessionManager.beginArmedSession(plan: BrewPlan = BrewPlan(doseG = 15.0, ratio = 16.0)) {
   startSession(plan)
-  prepSkip()
-  prepSkipDose()
-  prepSkip()
+  skipPrepSteps()
+}
+
+/**
+ * Salta los pasos previos hasta el de verter, sea cual sea el flujo: Tara, Dosis, Tara para verter (clásico) o Tara,
+ * Gotero y Dosis (con gotero). Con el gotero saltado la sesión se comporta como la clásica (SPEC-014).
+ */
+fun ScaleSessionManager.skipPrepSteps() {
+  repeat(4) {
+    when (ui.value.prep?.step) {
+      PrepStep.DOSE -> prepSkipDose()
+      PrepStep.POUR, null -> return
+      else -> prepSkip()
+    }
+  }
 }
 
 /**

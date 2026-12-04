@@ -8,7 +8,7 @@ import org.junit.Test
 
 class PrepFlowTest {
 
-  private val flow = PrepFlow(objectiveDoseG = 15.0)
+  private var flow = PrepFlow(objectiveDoseG = 15.0)
   private var now = 0L
 
   /** Alimenta lecturas de [grams] cada 100 ms durante [ms] y devuelve los efectos emitidos. */
@@ -375,6 +375,334 @@ class PrepFlowTest {
     toTareForPour(dose = 14.0)
     flow.forgetDose()
     assertNull(flow.state.doseG)
+  }
+  // --- Flujo con gotero (SPEC-014) ---
+
+  private fun dripperFlow(objective: Double = 15.0) {
+    flow = PrepFlow(objective, dripperFlow = true)
+  }
+
+  private fun toDripperStep(knownDose: Double? = null, fromBeans: Boolean = false) {
+    dripperFlow()
+    flow.start(knownDose, fromBeans)
+    flow.onTared(now)
+    assertEquals(PrepStep.DRIPPER, step())
+  }
+
+  private fun toDripperDoseStep(dripper: Double = 100.0, knownDose: Double? = null, fromBeans: Boolean = false) {
+    toDripperStep(knownDose, fromBeans)
+    hold(dripper, 2_500)
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(dripper, flow.state.dripperG!!, 0.0)
+  }
+
+  /** Los pasos hasta verter con el gotero capturado y la dosis de 15 g, y la sesión armada. */
+  private fun toArmedPour() {
+    toDripperDoseStep()
+    hold(115.0, 2_500)
+    assertEquals(PrepStep.POUR, step())
+  }
+
+  @Test
+  fun `the classic flow keeps its steps and numbers`() {
+    flow.start(null)
+    assertFalse(flow.state.dripperFlow)
+    assertEquals(listOf(PrepStep.TARE, PrepStep.DOSE, PrepStep.TARE_FOR_POUR, PrepStep.POUR), flow.state.steps)
+    assertEquals(1, flow.state.stepNumber)
+    flow.onTared(now)
+    assertEquals(2, flow.state.stepNumber)
+    hold(15.0, 2_500)
+    assertEquals(PrepStep.TARE_FOR_POUR, step())
+    assertEquals(3, flow.state.stepNumber)
+    flow.onTared(now)
+    assertEquals(4, flow.state.stepNumber)
+  }
+
+  @Test
+  fun `the dripper flow goes tare, dripper, dose and pour with numbers 1 to 4`() {
+    dripperFlow()
+    flow.start(null)
+    assertTrue(flow.state.dripperFlow)
+    assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.POUR), flow.state.steps)
+    assertEquals(1, flow.state.stepNumber)
+    assertTrue(flow.onTared(now).isEmpty())
+    assertEquals(PrepStep.DRIPPER, step())
+    assertEquals(2, flow.state.stepNumber)
+    hold(100.0, 2_500)
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(3, flow.state.stepNumber)
+    hold(115.0, 2_500)
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(4, flow.state.stepNumber)
+  }
+
+  @Test
+  fun `skip in the first step of the dripper flow goes to the dripper step`() {
+    dripperFlow()
+    flow.start(null)
+    assertTrue(flow.skip().isEmpty())
+    assertEquals(PrepStep.DRIPPER, step())
+  }
+
+  @Test
+  fun `a known dose still goes through the dripper step`() {
+    toDripperStep(knownDose = 15.0)
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `the dripper is captured after 2 stable seconds at 10 g or more`() {
+    toDripperStep()
+    assertTrue(hold(100.0, 1_900).isEmpty())
+    assertEquals(PrepStep.DRIPPER, step())
+    assertNull(flow.state.dripperG)
+    assertTrue(hold(100.0, 300).isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(100.0, flow.state.dripperG!!, 0.0)
+    assertFalse(flow.state.dripperSkipped)
+  }
+
+  @Test
+  fun `a stable weight under 10 g is not a dripper`() {
+    dripperFlow(objective = 5.0)
+    flow.start(null)
+    flow.onTared(now)
+    hold(9.0, 4_000)
+    assertEquals(PrepStep.DRIPPER, step())
+    assertNull(flow.state.dripperG)
+    hold(10.0, 2_500)
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(10.0, flow.state.dripperG!!, 0.0)
+  }
+
+  @Test
+  fun `coffee on a tared dripper is not taken as the dripper`() {
+    // Se taró con la jarra y el gotero puestos: el café marca la dosis, no el gotero.
+    toDripperStep()
+    hold(15.0, 4_000)
+    assertEquals(PrepStep.DRIPPER, step())
+    assertNull(flow.state.dripperG)
+    hold(22.0, 4_000)
+    assertEquals(PrepStep.DRIPPER, step())
+    hold(22.5, 2_500) // el 150 % de la dosis objetivo
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(22.5, flow.state.dripperG!!, 0.0)
+  }
+
+  @Test
+  fun `capture now in the dripper step takes the current weight`() {
+    toDripperStep()
+    assertTrue(flow.captureNow(0.0).isEmpty())
+    assertEquals(PrepStep.DRIPPER, step())
+    assertTrue(flow.captureNow(98.74).isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(98.7, flow.state.dripperG!!, 0.0)
+  }
+
+  @Test
+  fun `skipping the dripper uses the current weight as the base and captures no dripper`() {
+    toDripperStep()
+    hold(100.0, 500)
+    assertTrue(flow.skip().isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+    assertNull(flow.state.dripperG)
+    assertTrue(flow.state.dripperSkipped)
+    val effects = hold(115.0, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(null, 0.0), PrepEffect.Arm), effects)
+  }
+
+  @Test
+  fun `the dose is the stable increase over the dripper and arms without a second tare`() {
+    toDripperDoseStep()
+    val effects = hold(115.0, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertFalse(flow.state.doseSkipped)
+  }
+
+  @Test
+  fun `the first spoonful under half of the target dose is not captured in the dripper flow`() {
+    toDripperDoseStep()
+    assertTrue(hold(103.0, 4_000).isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+  }
+
+  @Test
+  fun `capture now in the dose step subtracts the dripper`() {
+    toDripperDoseStep()
+    val effects = flow.captureNow(114.24)
+    assertEquals(listOf(PrepEffect.SetDose(14.2), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
+    assertEquals(PrepStep.POUR, step())
+    // Sin aumento sobre el gotero no hay nada que capturar.
+    toDripperDoseStep()
+    assertTrue(flow.captureNow(100.0).isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+  }
+
+  @Test
+  fun `skipping the dose arms without dose`() {
+    toDripperDoseStep()
+    val effects = flow.skipDose()
+    assertEquals(listOf(PrepEffect.SetDose(null), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
+    assertEquals(PrepStep.POUR, step())
+    assertTrue(flow.state.doseSkipped)
+    assertNull(flow.state.doseG)
+  }
+
+  @Test
+  fun `a known dose is recaptured as the increase when it differs by more than 0_3 g`() {
+    toDripperDoseStep(knownDose = 12.0, fromBeans = true)
+    assertTrue(flow.state.beansDose)
+    val effects = hold(115.0, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertFalse(flow.state.beansDose)
+  }
+
+  @Test
+  fun `a known dose is kept when the increase differs by 0_3 g or less`() {
+    toDripperDoseStep(knownDose = 15.0, fromBeans = true)
+    val effects = hold(115.2, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertFalse(flow.state.beansDose)
+  }
+
+  @Test
+  fun `a known dose over 150 percent of the target is not recaptured`() {
+    toDripperDoseStep(knownDose = 15.0)
+    assertTrue(hold(130.0, 4_000).isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `with a known dose skip keeps it and arms`() {
+    toDripperDoseStep(knownDose = 15.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.skipDose())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertFalse(flow.state.doseSkipped)
+
+    toDripperDoseStep(knownDose = 15.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.skip())
+  }
+
+  @Test
+  fun `in the pour step the dose is recaptured up to 110 percent`() {
+    toDripperDoseStep()
+    hold(108.0, 2_500) // una pausa con 8 g: captura temprana
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(8.0, flow.state.doseG!!, 0.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0)), hold(115.0, 2_500))
+    assertEquals(listOf(PrepEffect.SetDose(16.5)), hold(116.5, 2_500))
+    assertEquals(16.5, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `water in the pour step stops the recapture for good`() {
+    toArmedPour()
+    // Un chorro corto que no arranca la sesión y luego una pausa: 19 g sobre el gotero es agua, no café.
+    assertTrue(hold(119.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertEquals(0f, flow.state.stableProgress, 0f)
+    assertTrue(hold(116.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `there is no recapture in the pour step when the dose was skipped`() {
+    toDripperDoseStep()
+    flow.skipDose()
+    assertTrue(hold(120.0, 3_000).isEmpty())
+    assertNull(flow.state.doseG)
+  }
+
+  @Test
+  fun `a tare in the dose step moves the base and the offset by the reading before it`() {
+    toDripperDoseStep()
+    hold(105.0, 500)
+    assertTrue(flow.onTared(now).isEmpty())
+    assertEquals(105.0, flow.state.tareOffsetG!!, 0.0)
+    assertEquals(PrepStep.DOSE, step())
+    // Tras tarar con 105 g encima, el café completo marca 10 g: la dosis sigue siendo el aumento sobre el gotero.
+    val effects = hold(10.0, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 105.0), PrepEffect.Arm), effects)
+  }
+
+  @Test
+  fun `a tare in the dripper step adds to the offset and restarts the window`() {
+    toDripperStep()
+    hold(60.0, 1_500)
+    assertTrue(flow.state.stableProgress > 0f)
+    assertTrue(flow.onTared(now).isEmpty())
+    assertEquals(60.0, flow.state.tareOffsetG!!, 0.0)
+    assertEquals(0f, flow.state.stableProgress, 0f)
+    assertEquals(PrepStep.DRIPPER, step())
+    hold(40.0, 2_500)
+    assertEquals(40.0, flow.state.dripperG!!, 0.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(40.0, 60.0), PrepEffect.Arm), hold(55.0, 2_500))
+  }
+
+  @Test
+  fun `two tares add up their offsets`() {
+    toDripperStep()
+    hold(30.0, 500)
+    flow.onTared(now)
+    hold(20.0, 500)
+    flow.onTared(now)
+    assertEquals(50.0, flow.state.tareOffsetG!!, 0.0)
+  }
+
+  @Test
+  fun `a tare without a valid reading before it leaves the offset unknown`() {
+    toDripperStep()
+    assertTrue(flow.onTared(now).isEmpty())
+    assertNull(flow.state.tareOffsetG)
+    hold(100.0, 2_500)
+    val effects = hold(115.0, 2_500)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, null), PrepEffect.Arm), effects)
+  }
+
+  @Test
+  fun `a tare in the pour step stops the recapture and adds nothing`() {
+    toArmedPour()
+    assertTrue(flow.onTared(now).isEmpty())
+    assertEquals(0.0, flow.state.tareOffsetG!!, 0.0)
+    assertTrue(hold(20.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `a disconnection goes back to tare, forgets the dripper and keeps the dose`() {
+    toArmedPour()
+    flow.onDisconnected()
+    assertEquals(PrepStep.TARE, step())
+    assertTrue(flow.state.interrupted)
+    assertTrue(flow.state.dripperFlow)
+    assertNull(flow.state.dripperG)
+    assertFalse(flow.state.dripperSkipped)
+    assertEquals(0.0, flow.state.tareOffsetG!!, 0.0)
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+
+    flow.onReconnected()
+    assertFalse(flow.state.interrupted)
+    assertEquals(PrepStep.TARE, step())
+    flow.onTared(now)
+    assertEquals(PrepStep.DRIPPER, step())
+  }
+
+  @Test
+  fun `a disconnection while weighing the dripper forgets the offset`() {
+    toDripperStep()
+    hold(60.0, 500)
+    flow.onTared(now)
+    flow.onDisconnected()
+    assertEquals(0.0, flow.state.tareOffsetG!!, 0.0)
+    flow.onReconnected()
+    flow.onTared(now)
+    hold(100.0, 2_500)
+    assertEquals(100.0, flow.state.dripperG!!, 0.0)
   }
 
   // --- Espresso (SPEC-015) ---

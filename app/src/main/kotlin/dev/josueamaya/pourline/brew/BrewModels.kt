@@ -19,7 +19,7 @@ data class Pour(val index: Int, val startMs: Long, val endMs: Long, val waterG: 
 
 /**
  * Por qué terminó una sesión. `FLOW_STOPPED` y `CUP_REMOVED` son del espresso (SPEC-015): el café dejó de caer y se retiró
- * la taza, respectivamente.
+ * la taza, respectivamente. `DRIPPER_LIFTED`: se levantó el gotero de la jarra y la bebida quedó pesada (SPEC-014).
  */
 enum class FinishReason {
   INACTIVITY,
@@ -30,6 +30,7 @@ enum class FinishReason {
   MAX_DURATION,
   FLOW_STOPPED,
   CUP_REMOVED,
+  DRIPPER_LIFTED,
 }
 
 data class BrewSummary(
@@ -49,6 +50,26 @@ data class BrewSummary(
   val reason: FinishReason,
   /** `true` si `reason` es `DISCONNECTED` o `CUP_REMOVED` (SPEC-015). */
   val interrupted: Boolean,
+  /** El peso de la bebida en la jarra, en gramos; `null` si no se detectó el levantamiento del gotero (SPEC-014). */
+  val beverageG: Double? = null,
+)
+
+/** Qué pasó en la detección del levantamiento del gotero (SPEC-014); sirve para calibrarla con la báscula real. */
+enum class LiftOutcome { REFERENCE, CANDIDATE, RETURNED, INVALID, CONFIRMED }
+
+/**
+ * Un evento de la detección del levantamiento, para el log `BrewLift`. [referenceG] es la última lectura estable,
+ * [readingG] la lectura que lo provocó, [thresholdG] la caída necesaria, [beverageG] la bebida calculada (solo con
+ * `CONFIRMED` o `INVALID`) y [waterBeforeG] el agua vertida antes de la caída.
+ */
+data class LiftEvent(
+  val outcome: LiftOutcome,
+  val tMs: Long,
+  val referenceG: Double?,
+  val readingG: Double,
+  val thresholdG: Double,
+  val beverageG: Double? = null,
+  val waterBeforeG: Double? = null,
 )
 
 sealed interface BrewPhase {

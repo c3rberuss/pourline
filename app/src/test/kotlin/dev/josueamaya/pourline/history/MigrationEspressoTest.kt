@@ -93,9 +93,11 @@ class MigrationEspressoTest {
   }
 
   @Test
-  fun `the migration ends at the current database version`() {
+  fun `the migration goes up one version, within the current database version`() {
     assertEquals(ESPRESSO_FROM_VERSION, MIGRATION_ESPRESSO.startVersion)
-    assertEquals(HistoryDatabase.VERSION, MIGRATION_ESPRESSO.endVersion)
+    assertEquals(ESPRESSO_FROM_VERSION + 1, MIGRATION_ESPRESSO.endVersion)
+    // SPEC-014 añade después la 9 → 10 (`MIGRATION_9_10`).
+    assertTrue(MIGRATION_ESPRESSO.endVersion <= HistoryDatabase.VERSION)
     assertEquals(8, ESPRESSO_COLUMNS.size)
   }
 }

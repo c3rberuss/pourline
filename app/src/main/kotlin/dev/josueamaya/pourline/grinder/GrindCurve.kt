@@ -10,6 +10,7 @@ import kotlin.math.abs
  */
 val METHOD_LEVELS: Map<BrewMethod, Double> = mapOf(
   BrewMethod.V60 to 2.25,
+  BrewMethod.V60_NEO to 2.25,
   BrewMethod.KALITA_WAVE to 2.81,
   BrewMethod.CHEMEX to 2.81,
   BrewMethod.ORIGAMI to 2.81,

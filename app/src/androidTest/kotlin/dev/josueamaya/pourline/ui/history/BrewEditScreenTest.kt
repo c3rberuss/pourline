@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.josueamaya.pourline.R
+import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.brew.PlannedAmounts
 import dev.josueamaya.pourline.coffee.CoffeeRepository
 import dev.josueamaya.pourline.coffee.PhotoFiles
@@ -120,6 +121,7 @@ class BrewEditScreenTest {
   fun theMethodSelectorOffersTheNewMethodsAndSavesTheChosenOne() {
     open()
     val names = listOf(
+      "V60 NEO" to BrewMethod.V60_NEO,
       "Espresso" to BrewMethod.ESPRESSO,
       context.getString(R.string.brew_method_french_press) to BrewMethod.FRENCH_PRESS,
       context.getString(R.string.brew_method_cold_brew) to BrewMethod.COLD_BREW,
@@ -127,7 +129,8 @@ class BrewEditScreenTest {
     )
     for ((name, _) in names) {
       rule.onNodeWithTag("brew_edit_method").performScrollTo().performClick()
-      rule.onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+      // El menú ya es más largo que la pantalla del emulador: la opción puede estar fuera de la vista.
+      rule.onNode(hasText(name) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
       rule.onNodeWithTag("brew_edit_method").assertTextContains(name, substring = true)
     }
     saveAndWait()
@@ -435,5 +438,85 @@ class BrewEditScreenTest {
     open()
     rule.onAllNodesWithTag("brew_edit_dose").assertCountEquals(0)
     rule.onAllNodesWithTag("brew_edit_water").assertCountEquals(0)
+  }
+
+  // --- Bebida (SPEC-014) ---
+
+  private fun seedWithBeverage(beverageG: Double): Long = runBlocking {
+    repository.save(
+      TestBrews.finished(totalMs = 60_000, reason = FinishReason.DRIPPER_LIFTED, beverageG = beverageG),
+      TestBrews.context(),
+    )
+  }
+
+  @Test
+  fun theBeverageIsLoadedEditedAndCleared() {
+    id = seedWithBeverage(238.5)
+    open()
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().assertTextContains("238.5")
+
+    rule.onNodeWithTag("brew_edit_beverage").performTextReplacement("240")
+    saveAndWait()
+    assertEquals(240.0, entity().beverageG!!, 1e-9)
+  }
+
+  @Test
+  fun clearingTheBeverageSavesNull() {
+    id = seedWithBeverage(238.5)
+    open()
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().performTextReplacement("")
+    saveAndWait()
+    assertNull(entity().beverageG)
+  }
+
+  @Test
+  fun savingOtherDataKeepsTheStoredBeverageUntouched() {
+    // 238,04 no cabe en un decimal: si no se toca el campo, no se reescribe redondeado.
+    id = seedWithBeverage(238.04)
+    open()
+    rule.onNodeWithTag("brew_edit_name").performTextInput("Solo el nombre")
+    saveAndWait()
+    assertEquals(238.04, entity().beverageG!!, 1e-9)
+  }
+
+  @Test
+  fun aScalelessBrewAlsoEditsTheBeverage() {
+    id = seedScaleless()
+    open()
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().assertTextContains("")
+    assertNull(entity().beverageG)
+
+    rule.onNodeWithTag("brew_edit_beverage").performTextReplacement("215,5")
+    saveAndWait()
+    assertEquals(215.5, entity().beverageG!!, 1e-9)
+  }
+
+  @Test
+  fun anEspressoHidesTheBeverageAndSavesItAsNull() {
+    id = seedWithBeverage(238.5)
+    open()
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().assertExists()
+    rule.onNodeWithTag("brew_edit_method").performScrollTo().performClick()
+    rule.onNode(hasText("Espresso") and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+    rule.onAllNodesWithTag("brew_edit_beverage").assertCountEquals(0)
+    saveAndWait()
+    assertEquals(BrewMethod.ESPRESSO, entity().method)
+    assertNull(entity().beverageG)
+  }
+
+  @Test
+  fun anInvalidBeverageShowsTheErrorAndDisablesSave() {
+    open()
+    rule.onAllNodesWithTag("brew_edit_beverage_error").assertCountEquals(0)
+    rule.onNodeWithTag("brew_edit_beverage").performScrollTo().performTextReplacement("0")
+    rule.onNodeWithTag("brew_edit_beverage_error").performScrollTo().assertExists()
+    rule.onNodeWithTag("brew_edit_save").assertIsNotEnabled()
+
+    rule.onNodeWithTag("brew_edit_beverage").performTextReplacement("1000,5")
+    rule.onNodeWithTag("brew_edit_save").assertIsNotEnabled()
+
+    rule.onNodeWithTag("brew_edit_beverage").performTextReplacement("238")
+    rule.onAllNodesWithTag("brew_edit_beverage_error").assertCountEquals(0)
+    rule.onNodeWithTag("brew_edit_save").assertIsEnabled()
   }
 }

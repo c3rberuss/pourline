@@ -305,6 +305,47 @@ class BrewDaoTest {
   }
 
   @Test
+  fun aDripperLiftedBrewStoresItsReasonAndBeverage() = runTest {
+    val finished = TestBrews.finished(reason = FinishReason.DRIPPER_LIFTED)
+    val lifted = finished.copy(summary = finished.summary.copy(beverageG = 238.4))
+    val id = repository.save(lifted, TestBrews.context())
+
+    val record = repository.get(id)!!
+    assertEquals(FinishReason.DRIPPER_LIFTED, record.entity.finishReason)
+    assertFalse(record.entity.interrupted)
+    assertEquals(238.4, record.entity.beverageG!!, 0.0)
+    assertEquals(238.4, record.summary.beverageG!!, 0.0)
+    assertNull(repository.get(save())!!.entity.beverageG)
+  }
+
+  @Test
+  fun applyEditWritesAndClearsTheBeverageWithTheDetails() = runTest {
+    val id = save()
+    repository.updateEdit(id, BrewDetails(name = "Mañana", rating = 4), null, 231.5)
+    var entity = repository.get(id)!!.entity
+    assertEquals(231.5, entity.beverageG!!, 0.0)
+    assertEquals("Mañana", entity.name)
+    assertEquals(4, entity.rating)
+
+    repository.updateEdit(id, BrewDetails(name = "Mañana"), null, null)
+    entity = repository.get(id)!!.entity
+    assertNull(entity.beverageG)
+    assertNull(entity.rating)
+  }
+
+  @Test
+  fun applyDetailsKeepsTheBeverage() = runTest {
+    val id = save()
+    repository.updateEdit(id, BrewDetails(), null, 200.0)
+
+    repository.updateDetails(id, BrewDetails(name = "Otro nombre"))
+
+    val entity = repository.get(id)!!.entity
+    assertEquals("Otro nombre", entity.name)
+    assertEquals(200.0, entity.beverageG!!, 0.0)
+  }
+
+  @Test
   fun theGrindSettingIsSavedAndEditedAndAMissingGrinderLeavesGrinderIdNull() = runTest {
     val grinderId = db.addGrinder(TestGrinders.uno)
     val live = GrindSetting(grinderId, 21.0, "Acme Uno · 21 clics")

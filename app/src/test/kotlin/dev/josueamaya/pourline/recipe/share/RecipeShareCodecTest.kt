@@ -495,7 +495,8 @@ class RecipeShareCodecTest {
       uvar(400)
     }
     assertTrue(decodePayload(withMethod(9)) is DecodeResult.Ok)
-    assertEquals(DecodeResult.Corrupt, decodePayload(withMethod(10)))
+    assertTrue(decodePayload(withMethod(10)) is DecodeResult.Ok)
+    assertEquals(DecodeResult.Corrupt, decodePayload(withMethod(11)))
     assertEquals(DecodeResult.Corrupt, decodePayload(withMethod(255)))
   }
 

@@ -33,6 +33,7 @@ class SimulationActions(
   val onAdd: (Double) -> Unit,
   val onPour: (PourProfile) -> Unit,
   val onFollow: (FollowMode) -> Unit,
+  val onLiftDripper: (() -> Unit)? = null,
 )
 
 /**
@@ -136,6 +137,15 @@ private fun ColumnScope.SimulationSection(simulation: SimulationActions) {
       type = AntButtonType.Dashed,
       size = AntSize.Small,
       enabled = simulation.hasTarget,
+    )
+  }
+  simulation.onLiftDripper?.let { lift ->
+    AntButton(
+      text = stringResource(R.string.sim_lift_dripper),
+      onClick = lift,
+      modifier = Modifier.fillMaxWidth().testTag("sim_lift_dripper"),
+      type = AntButtonType.Dashed,
+      size = AntSize.Small,
     )
   }
 }
