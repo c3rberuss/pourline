@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.EspressoPhase
-import dev.josueamaya.pourline.brew.EspressoTarget
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.scale.ConnectionState
@@ -178,7 +177,7 @@ internal fun EspressoReadyPanel(ui: ScaleUiState, onStart: () -> Unit) {
 }
 
 /**
- * El shot en marcha con báscula: el tiempo, "rendimiento / objetivo", el ratio en vivo y, en Experto, las primeras
+ * El shot en marcha: el tiempo, "rendimiento / objetivo", el ratio en vivo y, en Experto, las primeras
  * gotas (o la espera de ellas) y la gráfica.
  */
 @Composable
@@ -243,70 +242,4 @@ private fun FinishButton(onFinish: () -> Unit) {
     type = AntButtonType.Primary,
     size = AntSize.Large,
   )
-}
-
-/** El shot sin báscula listo: el plan y "Iniciar" (sin cuenta regresiva, D24). */
-@Composable
-internal fun EspressoScalelessReadyPanel(ui: ScaleUiState, onStart: () -> Unit) {
-  val shot = ui.espresso ?: return
-  Column(
-    Modifier.fillMaxSize().padding(AntTheme.spacing.base).testTag("espresso_ready"),
-    verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
-  ) {
-    EspressoPlanCard(shot, WeightUnit.GRAMS)
-    Box(Modifier.weight(1f))
-    AntButton(
-      stringResource(R.string.espresso_start),
-      onClick = onStart,
-      modifier = Modifier.fillMaxWidth().testTag("espresso_start"),
-      type = AntButtonType.Primary,
-      size = AntSize.Large,
-    )
-  }
-}
-
-/**
- * El shot sin báscula en marcha: el tiempo, el rendimiento previsto y, en Experto, "Primeras gotas" (una sola vez, y luego
- * el instante anotado). Sin flujo ni gráfica, que no hay con qué dibujarlos.
- */
-@Composable
-internal fun EspressoScalelessActivePanel(ui: ScaleUiState, mode: ExperienceMode, onMarkFirstDrops: () -> Unit, onFinish: () -> Unit) {
-  val shot = ui.espresso ?: return
-  val showDrops = mode.shows(ExpertFeature.ESPRESSO_FIRST_DROP)
-  val drops = shot.firstDropMs
-  val planned = shot.target?.yieldG
-  Column(
-    Modifier.fillMaxSize().padding(horizontal = AntTheme.spacing.base, vertical = AntTheme.spacing.xs).testTag("espresso_active"),
-    verticalArrangement = Arrangement.spacedBy(AntTheme.spacing.sm),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    AntText(formatClock(ui.elapsedMs ?: 0L), Modifier.padding(top = AntTheme.spacing.lg).testTag("espresso_time"), style = TimeStyle)
-    planned?.let {
-      AntText(amountText(it, WeightUnit.GRAMS), Modifier.testTag("espresso_yield"), type = AntTextType.Secondary)
-    }
-    val range = shot.target?.let { rangeText(it) }
-    range?.let { AntText(it, Modifier.testTag("espresso_plan_range"), type = AntTextType.Secondary) }
-    if (showDrops) {
-      if (drops == null) {
-        AntButton(
-          stringResource(R.string.espresso_first_drops),
-          onClick = onMarkFirstDrops,
-          modifier = Modifier.fillMaxWidth().testTag("espresso_mark_first_drops"),
-          size = AntSize.Large,
-        )
-      } else {
-        FirstDropsText(drops)
-      }
-    }
-    Box(Modifier.weight(1f))
-    FinishButton(onFinish)
-  }
-}
-
-/** "25–30 s" si el objetivo tiene rango. */
-@Composable
-private fun rangeText(target: EspressoTarget): String? {
-  val min = target.timeMinS ?: return null
-  val max = target.timeMaxS ?: return null
-  return stringResource(R.string.espresso_time_range, min, max)
 }

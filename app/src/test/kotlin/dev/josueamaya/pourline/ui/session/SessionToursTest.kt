@@ -83,7 +83,6 @@ class SessionToursTest {
   fun `no session tour in an espresso session`() {
     val shot = EspressoUi(EspressoPhase.ARMED, doseG = 18.0, target = EspressoTarget(36.0, null, null), firstDropMs = null)
     assertNull(sessionTour(armed(prep = PrepState(espresso = true)).copy(espresso = shot)))
-    assertNull(sessionTour(armed(scaleless = true).copy(espresso = shot)))
     assertNull(sessionTour(finished().copy(espresso = shot)))
   }
 }

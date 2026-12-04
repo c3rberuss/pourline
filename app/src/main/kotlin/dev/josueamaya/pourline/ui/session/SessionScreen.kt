@@ -225,10 +225,9 @@ fun SessionScreen(
               EspressoSummary(
                 ui = ui,
                 summary = phase.summary,
-                record = record,
                 mode = mode,
                 onAddDetails = onAddDetails,
-                onSave = { preinfusionS, yieldG -> saved?.let { scope.launch { brews.updateEspressoSummary(it.id, preinfusionS, yieldG) } } },
+                onSave = { preinfusionS -> saved?.let { scope.launch { brews.updatePreinfusion(it.id, preinfusionS) } } },
                 onDone = done,
               )
             } else {
@@ -244,7 +243,7 @@ fun SessionScreen(
               )
             }
           }
-          // La sesión de espresso tiene sus propios paneles, con y sin báscula (D37).
+          // La sesión de espresso tiene sus propios paneles (D37).
           ui.espresso != null -> EspressoPanel(ui, phase, mode, session)
           phase is BrewPhase.Active && ui.scaleless -> ScalelessActivePanel(ui, onFinish = session::finishBrew)
           phase is BrewPhase.Active -> ActivePanel(ui, mode, onFinish = session::finishBrew)
@@ -316,14 +315,11 @@ fun SessionScreen(
   }
 }
 
-/** El panel de una sesión de espresso según su fase y si lleva báscula. El resumen lo muestra [SessionScreen]. */
+/** El panel de una sesión de espresso según su fase. El resumen lo muestra [SessionScreen]. */
 @Composable
 private fun EspressoPanel(ui: ScaleUiState, phase: BrewPhase, mode: ExperienceMode, session: ScaleSessionManager) {
   when {
-    phase is BrewPhase.Active && ui.scaleless ->
-      EspressoScalelessActivePanel(ui, mode, onMarkFirstDrops = session::markFirstDrops, onFinish = session::finishBrew)
     phase is BrewPhase.Active -> EspressoActivePanel(ui, mode, onFinish = session::finishBrew)
-    ui.scaleless -> EspressoScalelessReadyPanel(ui, onStart = session::scalelessStartTimer)
     ui.prep?.step == PrepStep.POUR -> EspressoReadyPanel(ui, onStart = session::startShot)
     else -> EspressoPrepPanel(ui, onTare = session::prepTare, onSkip = session::prepSkip)
   }

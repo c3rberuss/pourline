@@ -25,8 +25,6 @@ import dev.josueamaya.pourline.brew.ShotResult
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.brew.shotResult
 import dev.josueamaya.pourline.history.BrewDetails
-import dev.josueamaya.pourline.history.BrewRecord
-import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.session.SavedBrew
 import dev.josueamaya.pourline.session.ScaleUiState
 import dev.josueamaya.pourline.settings.ExperienceMode
@@ -44,42 +42,33 @@ import dev.josueamaya.pourline.ui.components.AntTag
 import dev.josueamaya.pourline.ui.components.AntTagColor
 import dev.josueamaya.pourline.ui.components.AntText
 import dev.josueamaya.pourline.ui.components.AntTextType
-import dev.josueamaya.pourline.ui.prepare.parseEspressoYield
 import dev.josueamaya.pourline.ui.scale.formatDuration
 import dev.josueamaya.pourline.ui.scale.formatNumber
 import dev.josueamaya.pourline.ui.scale.textRes
 import dev.josueamaya.pourline.ui.theme.AntSize
 import dev.josueamaya.pourline.ui.theme.AntTheme
-import java.util.Locale
 
 /** La preinfusión escrita: segundos enteros de 0 a 60; `null` si no vale (vacío no vale: lo decide quien llama). */
 internal fun parsePreinfusion(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in BrewDetails.PREINFUSION_RANGE_S }
 
 /**
  * El resumen de un espresso (SPEC-015, D40), en lugar de [SessionSummary]: tiempo, rendimiento, dosis y ratio; en Experto,
- * las primeras gotas, el resultado frente al rango, el motivo de fin y el campo de la preinfusión. Sin báscula, el
- * rendimiento previsto se puede corregir. [onSave] escribe la preinfusión y el rendimiento (`null` si no se cambian) en
- * la preparación guardada; no hay compartir.
+ * las primeras gotas, el resultado frente al rango, el motivo de fin y el campo de la preinfusión. [onSave] escribe la
+ * preinfusión en la preparación guardada; no hay compartir.
  */
 @Composable
 internal fun EspressoSummary(
   ui: ScaleUiState,
   summary: BrewSummary,
-  record: BrewRecord?,
   mode: ExperienceMode,
   onAddDetails: (Long) -> Unit,
-  onSave: (preinfusionS: Int?, yieldG: Double?) -> Unit,
+  onSave: (preinfusionS: Int) -> Unit,
   onDone: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val shot = ui.espresso ?: return
-  val scaleless = ui.scaleless
   val unit = ui.sessionUnit
-  val entity = record?.entity
-  // Sin báscula, la dosis, el rendimiento y el ratio son los del plan, o los corregidos tras guardar.
-  val doseG = if (scaleless && entity != null) entity.doseG else shot.doseG
-  val yieldG = if (scaleless && entity != null) entity.totalWaterG else summary.totalWaterG
-  val finalRatio = if (scaleless && entity != null) entity.finalRatio else summary.finalRatio
+  val doseG = shot.doseG
   val saved = ui.savedBrew
   val showDrops = mode.shows(ExpertFeature.ESPRESSO_FIRST_DROP) && shot.firstDropMs != null
   val result = shot.target?.let { shotResult(summary.totalTimeMs, it.timeMinS, it.timeMaxS) }
@@ -88,15 +77,9 @@ internal fun EspressoSummary(
   val showPreinfusion = mode.shows(ExpertFeature.ESPRESSO_PREINFUSION)
 
   var preinfusion by rememberSaveable { mutableStateOf("") }
-  var yieldText by rememberSaveable {
-    mutableStateOf(if (scaleless) shot.target?.yieldG?.let { String.format(Locale.getDefault(), "%.1f", it) }.orEmpty() else "")
-  }
   var written by rememberSaveable { mutableStateOf(false) }
   val preinfusionS = parsePreinfusion(preinfusion)
   val preinfusionValid = preinfusion.isBlank() || preinfusionS != null
-  val yieldValue = parseEspressoYield(yieldText)
-  val yieldValid = yieldText.isBlank() || yieldValue != null
-  val editable = (scaleless) || showPreinfusion
 
   Column(
     modifier
@@ -108,9 +91,6 @@ internal fun EspressoSummary(
   ) {
     SaveBanner(saved)
     if (summary.interrupted) AntAlert(message = stringResource(R.string.brew_summary_interrupted), type = AntStatus.Warning)
-    if (scaleless) {
-      AntTag(stringResource(R.string.history_row_scaleless), Modifier.testTag("summary_scaleless"), color = AntTagColor.Primary)
-    }
     AntCard(Modifier.fillMaxWidth()) {
       Row(Modifier.fillMaxWidth()) {
         AntStatistic(
@@ -119,9 +99,9 @@ internal fun EspressoSummary(
           modifier = Modifier.weight(1f).testTag("summary_time"),
         )
         AntStatistic(
-          value = if (scaleless) espressoYieldText(yieldG) else formatNumber(fromGrams(yieldG, unit), unit),
+          value = formatNumber(fromGrams(summary.totalWaterG, unit), unit),
           title = stringResource(R.string.espresso_yield),
-          suffix = unit.symbol.takeIf { !scaleless || yieldG > 0 },
+          suffix = unit.symbol,
           modifier = Modifier.weight(1f).testTag("summary_yield"),
         )
         AntStatistic(
@@ -131,7 +111,7 @@ internal fun EspressoSummary(
           modifier = Modifier.weight(1f).testTag("summary_dose"),
         )
       }
-      finalRatio?.let {
+      summary.finalRatio?.let {
         AntText(
           stringResource(R.string.summary_ratio, stringResource(R.string.scale_ratio_value, it)),
           Modifier.testTag("summary_ratio"),
@@ -167,46 +147,29 @@ internal fun EspressoSummary(
         }
       }
     }
-    if (editable) {
+    if (showPreinfusion) {
       AntCard(Modifier.fillMaxWidth()) {
-        if (scaleless) {
-          AntText(stringResource(R.string.espresso_yield_prompt), type = AntTextType.Secondary)
-          AntInput(
-            value = yieldText,
-            onValueChange = {
-              yieldText = it
-              written = false
-            },
-            modifier = Modifier.fillMaxWidth().testTag("summary_yield_input"),
-            suffix = { AntText(WeightUnit.GRAMS.symbol, type = AntTextType.Secondary) },
-            status = if (yieldValid) AntInputStatus.Default else AntInputStatus.Error,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          )
-        }
-        if (showPreinfusion) {
-          AntText(stringResource(R.string.espresso_preinfusion), type = AntTextType.Secondary)
-          AntInput(
-            value = preinfusion,
-            onValueChange = {
-              preinfusion = it
-              written = false
-            },
-            modifier = Modifier.fillMaxWidth().testTag("summary_preinfusion"),
-            suffix = { AntText(stringResource(R.string.prepare_seconds), type = AntTextType.Secondary) },
-            status = if (preinfusionValid) AntInputStatus.Default else AntInputStatus.Error,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          )
-          AntText(stringResource(R.string.espresso_preinfusion_hint), type = AntTextType.Secondary, style = AntTheme.typography.textSM)
-        }
+        AntText(stringResource(R.string.espresso_preinfusion), type = AntTextType.Secondary)
+        AntInput(
+          value = preinfusion,
+          onValueChange = {
+            preinfusion = it
+            written = false
+          },
+          modifier = Modifier.fillMaxWidth().testTag("summary_preinfusion"),
+          suffix = { AntText(stringResource(R.string.prepare_seconds), type = AntTextType.Secondary) },
+          status = if (preinfusionValid) AntInputStatus.Default else AntInputStatus.Error,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        AntText(stringResource(R.string.espresso_preinfusion_hint), type = AntTextType.Secondary, style = AntTheme.typography.textSM)
         AntButton(
-          text = stringResource(R.string.espresso_yield_save),
+          text = stringResource(R.string.espresso_preinfusion_save),
           onClick = {
-            onSave(preinfusionS, if (scaleless) yieldValue else null)
+            preinfusionS?.let(onSave)
             written = true
           },
-          modifier = Modifier.fillMaxWidth().testTag("summary_yield_save"),
-          enabled = saved is SavedBrew.Saved && preinfusionValid && yieldValid && !written &&
-            (preinfusionS != null || (scaleless && yieldValue != null)),
+          modifier = Modifier.fillMaxWidth().testTag("summary_preinfusion_save"),
+          enabled = saved is SavedBrew.Saved && preinfusionS != null && !written,
         )
       }
     }

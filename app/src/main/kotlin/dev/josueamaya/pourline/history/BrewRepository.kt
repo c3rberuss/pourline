@@ -102,12 +102,9 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
     withContext(Dispatchers.IO + NonCancellable) { dao.applyDetails(id, details, amounts) }
   }
 
-  /**
-   * Escribe tras un espresso (SPEC-015): la preinfusión y, con [yieldG] (solo en un shot sin báscula), el rendimiento y su
-   * ratio. Solo toca esas columnas.
-   */
-  suspend fun updateEspressoSummary(id: Long, preinfusionS: Int?, yieldG: Double?) {
-    withContext(Dispatchers.IO + NonCancellable) { dao.applyEspressoSummary(id, preinfusionS, yieldG) }
+  /** Escribe la preinfusión de un espresso guardado (SPEC-015); en una preparación de otro método no toca nada. */
+  suspend fun updatePreinfusion(id: Long, preinfusionS: Int) {
+    withContext(Dispatchers.IO + NonCancellable) { dao.updatePreinfusion(id, preinfusionS) }
   }
 
   /** Vincula la preparación a un café, o la desvincula con `null` (quita también el nombre). Actualiza `lastUsedAtEpochMs`. */

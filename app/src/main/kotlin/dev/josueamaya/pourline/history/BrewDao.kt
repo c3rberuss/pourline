@@ -113,19 +113,7 @@ abstract class BrewDao {
 
   /** La preinfusión de un espresso; en una preparación de otro método no toca nada (SPEC-015). */
   @Query("UPDATE brews SET preinfusionS = :preinfusionS WHERE id = :id AND method = 'ESPRESSO'")
-  protected abstract suspend fun updatePreinfusion(id: Long, preinfusionS: Int?)
-
-  /**
-   * Lo que se escribe tras un espresso (SPEC-015, D40): la preinfusión y, si hay [yieldG], el rendimiento de un shot sin
-   * báscula con su ratio sobre la dosis guardada. No toca los datos manuales, que se editan aparte.
-   */
-  @Transaction
-  open suspend fun applyEspressoSummary(id: Long, preinfusionS: Int?, yieldG: Double?) {
-    updatePreinfusion(id, preinfusionS)
-    if (yieldG == null) return
-    val doseG = brew(id)?.doseG
-    updateScalelessAmounts(id, doseG, yieldG, doseG?.takeIf { it > 0 && yieldG > 0 }?.let { yieldG / it })
-  }
+  abstract suspend fun updatePreinfusion(id: Long, preinfusionS: Int)
 
   /**
    * Inserta la preparación, su curva y, si la hay, la copia de la curva objetivo en una transacción y devuelve

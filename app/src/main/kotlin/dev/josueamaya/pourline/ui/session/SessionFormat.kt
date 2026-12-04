@@ -108,10 +108,6 @@ fun timedStepView(guide: GuideState?, curve: TargetCurve?, tMs: Long?): TimedSte
 /** Las primeras gotas de un espresso en segundos enteros ("8 s"): se trunca, como el reloj. */
 fun formatFirstDrops(ms: Long): String = String.format(Locale.ROOT, "%d s", (ms / 1000).coerceAtLeast(0))
 
-/** El rendimiento de un espresso en gramos con un decimal; "—" si está vacío (`<= 0`, un shot sin báscula sin rendimiento). */
-fun espressoYieldText(totalWaterG: Double): String =
-  if (totalWaterG <= 0.0) "—" else String.format(Locale.getDefault(), "%.1f", totalWaterG)
-
 /** El texto de cada resultado del tiempo del shot frente al rango objetivo. */
 @StringRes
 fun ShotResult.textRes(): Int = when (this) {

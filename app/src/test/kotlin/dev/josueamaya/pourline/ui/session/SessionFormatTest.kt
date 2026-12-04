@@ -220,13 +220,6 @@ class SessionFormatTest {
   }
 
   @Test
-  fun `an empty espresso yield is shown as a dash`() {
-    assertEquals("—", espressoYieldText(0.0))
-    assertEquals("—", espressoYieldText(-1.0))
-    assertEquals(String.format(java.util.Locale.getDefault(), "%.1f", 36.0), espressoYieldText(36.0))
-  }
-
-  @Test
   fun `the shot result text follows the range`() {
     fun text(totalMs: Long, min: Int? = 25, max: Int? = 30) = shotResult(totalMs, min, max)?.textRes()
     assertEquals(R.string.espresso_shot_in_range, text(27_000))
