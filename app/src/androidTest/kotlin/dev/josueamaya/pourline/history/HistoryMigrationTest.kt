@@ -674,7 +674,7 @@ class HistoryMigrationTest {
       assertEquals("Prep 1", brew.entity.name)
       assertFalse(brew.entity.scaleless)
       assertEquals(77, brew.entity.fitScore)
-      assertEquals(2, repository.comparableCount().first())
+      assertEquals(2, repository.comparableCount(espresso = false).first())
     } finally {
       room.close()
     }

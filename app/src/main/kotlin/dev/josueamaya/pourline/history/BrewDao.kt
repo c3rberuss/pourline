@@ -15,7 +15,7 @@ abstract class BrewDao {
 
   @Query(
     "SELECT id, startedAtEpochMs, name, coffee, totalTimeMs, totalWaterG, finalRatio, stabilityScore, " +
-      "stabilityLevel, unit, simulated, preview, fitScore, rating, scaleless FROM brews WHERE $FILTER " +
+      "stabilityLevel, unit, simulated, preview, fitScore, rating, scaleless, method FROM brews WHERE $FILTER " +
       "ORDER BY startedAtEpochMs DESC, id DESC",
   )
   abstract fun list(coffeeId: Long?, method: BrewMethod?): Flow<List<BrewListRow>>
@@ -53,8 +53,9 @@ abstract class BrewDao {
   @Query("SELECT COUNT(*) FROM brews")
   abstract fun count(): Flow<Int>
 
-  @Query("SELECT COUNT(*) FROM brews WHERE scaleless = 0")
-  abstract fun comparableCount(): Flow<Int>
+  /** Las comparables con báscula del mismo tipo: espresso (`true`) o no (`false`; sin método cuenta como filtrado). */
+  @Query("SELECT COUNT(*) FROM brews WHERE scaleless = 0 AND (COALESCE(method, '') = 'ESPRESSO') = :espresso")
+  abstract fun comparableCount(espresso: Boolean): Flow<Int>
 
   @Insert
   protected abstract suspend fun insertBrewRow(brew: BrewEntity): Long

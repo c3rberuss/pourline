@@ -12,6 +12,7 @@ import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.recipe.RecipeValidator
 import dev.josueamaya.pourline.ui.prepare.parseFreeDose
 import dev.josueamaya.pourline.ui.prepare.parseOneDecimal
+import dev.josueamaya.pourline.ui.session.parsePreinfusion
 import kotlin.math.roundToLong
 
 sealed interface TempResult {
@@ -78,6 +79,8 @@ data class BrewEditForm(
   /** Gramos, como se escriben; vacía si la preparación no tiene dosis. Solo cuenta con [scaleless]. */
   val dose: String = "",
   val water: String = "",
+  /** Segundos de preinfusión, como se escriben (SPEC-015); vacío si no hay. Solo cuenta con el método espresso. */
+  val preinfusion: String = "",
 ) {
   val tempResult: TempResult get() = parseWaterTemp(waterTemp)
 
@@ -86,14 +89,22 @@ data class BrewEditForm(
   /** Una dosis vacía vale (la preparación puede no tener dosis); escrita, de 5 a 60 g con un decimal. */
   val doseInvalid: Boolean get() = scaleless && dose.isNotBlank() && parseFreeDose(dose) == null
 
-  val waterInvalid: Boolean get() = scaleless && parseBrewWater(water) == null
+  /** El método es espresso (SPEC-015): el agua pasa a ser el rendimiento y hay preinfusión. */
+  val isEspresso: Boolean get() = method == BrewMethod.ESPRESSO
 
-  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid
+  /** Un rendimiento vacío vale en un espresso sin báscula (D8); el agua de un filtrado, no. */
+  val waterInvalid: Boolean get() = scaleless && !(isEspresso && water.isBlank()) && parseBrewWater(water) == null
+
+  /** Vacía vale; escrita, segundos enteros de 0 a 60. */
+  val preinfusionInvalid: Boolean get() = isEspresso && preinfusion.isNotBlank() && parsePreinfusion(preinfusion) == null
+
+  val isValid: Boolean get() = !tempInvalid && !doseInvalid && !waterInvalid && !preinfusionInvalid
 
   /** Las cantidades escritas; `null` sin báscula o si no valen. */
   fun amounts(): PlannedAmounts? {
     if (!scaleless || doseInvalid) return null
-    val waterG = parseBrewWater(water) ?: return null
+    // Un espresso sin rendimiento escrito se guarda con 0 (D8): se muestra "—".
+    val waterG = if (isEspresso && water.isBlank()) 0.0 else parseBrewWater(water) ?: return null
     return PlannedAmounts(parseFreeDose(dose), waterG)
   }
 
@@ -113,6 +124,7 @@ data class BrewEditForm(
     waterTempC = (tempResult as? TempResult.Valid)?.celsius,
     notes = notes,
     rating = rating,
+    preinfusionS = parsePreinfusion(preinfusion),
   ).normalized()
 
   companion object {
@@ -128,7 +140,9 @@ data class BrewEditForm(
       rating = details.rating,
       scaleless = amounts != null,
       dose = amounts?.doseG?.let(::formatOneDecimal).orEmpty(),
-      water = amounts?.let { formatOneDecimal(it.waterG) }.orEmpty(),
+      // El rendimiento vacío de un espresso sin báscula se guarda como 0: se muestra vacío.
+      water = amounts?.takeIf { it.waterG > 0.0 }?.let { formatOneDecimal(it.waterG) }.orEmpty(),
+      preinfusion = details.preinfusionS?.toString().orEmpty(),
     )
 
     /**

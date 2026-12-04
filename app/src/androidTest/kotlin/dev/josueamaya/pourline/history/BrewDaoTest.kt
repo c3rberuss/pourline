@@ -526,13 +526,13 @@ class BrewDaoTest {
 
   @Test
   fun comparableCountSkipsScalelessBrews() = runTest {
-    assertEquals(0, repository.comparableCount().first())
+    assertEquals(0, repository.comparableCount(espresso = false).first())
     save(startedAt = 1_000)
     saveScaleless(startedAt = 2_000)
     saveScaleless(startedAt = 3_000)
 
     assertEquals(3, repository.count().first())
-    assertEquals(1, repository.comparableCount().first())
+    assertEquals(1, repository.comparableCount(espresso = false).first())
   }
 
   @Test

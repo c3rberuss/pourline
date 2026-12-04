@@ -30,6 +30,7 @@ import dev.josueamaya.pourline.R
 import dev.josueamaya.pourline.brew.fromGrams
 import dev.josueamaya.pourline.coffee.CoffeeEntity
 import dev.josueamaya.pourline.coffee.brewDaysSinceRoast
+import dev.josueamaya.pourline.history.BrewMethod
 import dev.josueamaya.pourline.history.BrewRecord
 import dev.josueamaya.pourline.share.CompareShareData
 import dev.josueamaya.pourline.share.FooterCoffee
@@ -149,6 +150,8 @@ private fun CompareContent(a: BrewRecord, b: BrewRecord) {
   }
   if (series.isNotEmpty()) {
     val xMaxMs = maxOf(a.summary.totalTimeMs, b.summary.totalTimeMs)
+    // Dos espressos se leen con los ejes de un espresso (D41).
+    val espresso = a.entity.method == BrewMethod.ESPRESSO && b.entity.method == BrewMethod.ESPRESSO
     val waterLabel = unit.symbol
     val flowLabel = stringResource(R.string.scale_flow_value, unit.symbol)
     AntCard(Modifier.fillMaxWidth().tourAnchor("compare_chart_water"), title = stringResource(R.string.compare_water_title)) {
@@ -156,6 +159,7 @@ private fun CompareContent(a: BrewRecord, b: BrewRecord) {
         series, CompareKind.WATER, unit, xMaxMs, waterLabel,
         description = stringResource(R.string.compare_water_description, waterLabel),
         modifier = Modifier.testTag("compare_chart_water"),
+        espresso = espresso,
       )
     }
     AntCard(Modifier.fillMaxWidth(), title = stringResource(R.string.compare_flow_title)) {
@@ -163,6 +167,7 @@ private fun CompareContent(a: BrewRecord, b: BrewRecord) {
         series, CompareKind.FLOW, unit, xMaxMs, flowLabel,
         description = stringResource(R.string.compare_flow_description, flowLabel),
         modifier = Modifier.testTag("compare_chart_flow"),
+        espresso = espresso,
       )
     }
   }

@@ -29,6 +29,9 @@ internal val TargetDashOn = 6.dp
 internal val TargetDashOff = 4.dp
 private const val HORIZONTAL_DIVISIONS = 4
 internal const val TIME_TICK_BASE_MS = 30_000L
+
+/** La separación de las marcas de tiempo de un espresso (SPEC-015, D38). */
+internal const val ESPRESSO_TIME_TICK_MS = 10_000L
 private const val MAX_TIME_TICKS = 4
 
 /** Topes de los ejes: tiempo, agua (izquierda) y flujo (derecha). */

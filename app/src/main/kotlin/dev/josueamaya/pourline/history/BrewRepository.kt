@@ -86,8 +86,11 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
   /** Número de preparaciones guardadas. */
   fun count(): Flow<Int> = dao.count()
 
-  /** Las que se pueden comparar: todas menos las hechas sin báscula, que no tienen curva (SPEC-007). */
-  fun comparableCount(): Flow<Int> = dao.comparableCount()
+  /**
+   * Las que se pueden comparar con una preparación de su tipo: las hechas con báscula (las de sin báscula no tienen curva,
+   * SPEC-007) y solo espresso con espresso o filtrado con filtrado (SPEC-015).
+   */
+  fun comparableCount(espresso: Boolean): Flow<Int> = dao.comparableCount(espresso)
 
   // Las escrituras siguientes no se cancelan: salir de la pantalla no puede cortarlas.
 
@@ -185,6 +188,7 @@ class BrewRepository(db: HistoryDatabase) : BrewSaver {
     fitScore = row.fitScore,
     rating = row.rating,
     scaleless = row.scaleless,
+    method = row.method,
   )
 
   private fun toRecord(entity: BrewEntity, curve: Curve, target: Target) = BrewRecord(

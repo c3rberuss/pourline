@@ -40,7 +40,6 @@ import dev.josueamaya.pourline.protocol.WeightUnit
 import dev.josueamaya.pourline.ui.theme.AntTheme
 import kotlin.math.ceil
 
-private const val ESPRESSO_TIME_TICK_MS = 10_000L
 private const val RANGE_BAND_ALPHA = 0.14f
 
 /**

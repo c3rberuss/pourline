@@ -221,4 +221,45 @@ class BrewEditFormTest {
     assertTrue(scaleless.copy(water = "260").isDirty(scaleless))
     assertFalse(scaleless.isDirty(scaleless))
   }
+
+  // --- Espresso (SPEC-015) ---
+
+  @Test
+  fun `preinfusion accepts whole seconds from 0 to 60`() {
+    val espresso = BrewEditForm(method = BrewMethod.ESPRESSO)
+    for (value in listOf("", "0", "5", "60", " 12 ")) assertTrue(value, espresso.copy(preinfusion = value).isValid)
+    for (value in listOf("-1", "61", "5,5", "abc", "100")) {
+      assertFalse(value, espresso.copy(preinfusion = value).isValid)
+      assertTrue(value, espresso.copy(preinfusion = value).preinfusionInvalid)
+    }
+    assertEquals(8, espresso.copy(preinfusion = "8").toDetails().preinfusionS)
+    assertNull(espresso.copy(preinfusion = "").toDetails().preinfusionS)
+    // Fuera del espresso la preinfusión no cuenta ni se guarda.
+    assertTrue(BrewEditForm(method = BrewMethod.V60, preinfusion = "abc").isValid)
+    assertNull(BrewEditForm(method = BrewMethod.V60, preinfusion = "8").toDetails().preinfusionS)
+    assertEquals("8", BrewEditForm.from(BrewDetails(method = BrewMethod.ESPRESSO, preinfusionS = 8)).preinfusion)
+  }
+
+  @Test
+  fun `a scaleless espresso accepts an empty yield`() {
+    val form = BrewEditForm(scaleless = true, method = BrewMethod.ESPRESSO, dose = "18", water = "")
+    assertTrue(form.isValid)
+    assertEquals(PlannedAmounts(18.0, 0.0), form.amounts())
+    assertNull(form.amounts()!!.ratio)
+    // Escrito, sigue el mismo rango que el agua.
+    assertFalse(form.copy(water = "0").isValid)
+    assertFalse(form.copy(water = "1000,1").isValid)
+    assertEquals(PlannedAmounts(18.0, 36.0), form.copy(water = "36").amounts())
+    // Un rendimiento 0 guardado se vuelve a mostrar vacío.
+    assertEquals("", BrewEditForm.from(BrewDetails(method = BrewMethod.ESPRESSO), amounts = PlannedAmounts(18.0, 0.0)).water)
+  }
+
+  @Test
+  fun `a scaleless filter brew still requires water`() {
+    val form = BrewEditForm(scaleless = true, method = BrewMethod.V60, dose = "15", water = "")
+    assertFalse(form.isValid)
+    assertTrue(form.waterInvalid)
+    assertNull(form.amounts())
+    assertFalse(BrewEditForm(scaleless = true, method = null, dose = "15", water = "").isValid)
+  }
 }

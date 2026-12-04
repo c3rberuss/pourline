@@ -158,6 +158,8 @@ data class BrewListRow(
   val fitScore: Int?,
   val rating: Int?,
   val scaleless: Boolean = false,
+  /** El método de preparación; `null` sin método (cuenta como filtrado al comparar, SPEC-015). */
+  val method: BrewMethod? = null,
 )
 
 /** Fila de la lista. */
@@ -181,6 +183,8 @@ data class BrewListItem(
   val rating: Int?,
   /** Preparada sin báscula (SPEC-007). */
   val scaleless: Boolean = false,
+  /** El método de preparación; `null` sin método (SPEC-015). */
+  val method: BrewMethod? = null,
 )
 
 /** Detalle completo: la fila, la curva decodificada y el resumen reconstruido. */

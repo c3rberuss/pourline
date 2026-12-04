@@ -151,6 +151,9 @@
     <string name="brew_edit_dose_error">Between 5 and 60 g, with at most one decimal.</string>
     <string name="brew_edit_water">Water (g)</string>
     <string name="brew_edit_water_error">Above 0 and up to 1000 g, with at most one decimal.</string>
+    <string name="brew_edit_yield">Yield (g)</string>
+    <string name="brew_edit_preinfusion">Pre-infusion (s)</string>
+    <string name="brew_edit_preinfusion_error">0 to 60 s, in whole seconds.</string>
     <string name="brew_edit_temp_error">Enter a value from 0 to 100 with at most one decimal</string>
     <string name="brew_edit_notes">Tasting notes</string>
     <string name="brew_edit_rating">Rating</string>
