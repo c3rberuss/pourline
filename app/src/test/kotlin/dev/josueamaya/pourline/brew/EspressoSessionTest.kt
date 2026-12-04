@@ -376,6 +376,38 @@ class EspressoSessionTest {
   }
 
   @Test
+  fun `a hand resting on the cup before lifting it does not add to the yield`() {
+    val s = extracting()
+    s.rise(2.0, 16_800)
+    s.hold(500)
+    s.sample(36.3)
+    val calmMs = s.nowMs
+    // La mano aprieta la taza y se queda quieta un momento antes de levantarla.
+    s.sample(39.0)
+    s.sample(39.5)
+    s.sample(20.0)
+    repeat(3) { s.sample(-80.0) }
+
+    assertEquals(FinishReason.CUP_REMOVED, s.finished.reason)
+    assertEquals(36.3, s.finished.totalWaterG, 1e-9)
+    assertEquals(calmMs - s.state.brew.t0MonoMs!!, s.finishedBrews.single().samples.last().tMs)
+  }
+
+  @Test
+  fun `lifting the cup in steps keeps the weight before the first one`() {
+    val s = extracting()
+    s.rise(2.0, 16_800)
+    s.hold(500)
+    s.sample(30.0)
+    s.sample(29.8)
+    s.sample(10.0)
+    repeat(3) { s.sample(-80.0) }
+
+    assertEquals(FinishReason.CUP_REMOVED, s.finished.reason)
+    assertEquals(36.0, s.finished.totalWaterG, 1e-9)
+  }
+
+  @Test
   fun `a single reading under the baseline is ignored`() {
     val s = extracting()
     s.rise(2.0, 5_000)

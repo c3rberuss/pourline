@@ -142,11 +142,12 @@ Clase nueva en `brew/`. Reutiliza `BrewSample`, `FinishedBrew` y el códec de cu
 | `DISCONNECTED` | Desconexión de la báscula | Como hoy | Último peso válido |
 
 La taza retirada tiene un `FinishReason` propio, `CUP_REMOVED`, que deja el shot interrumpido. Mientras cae café el
-peso nunca está estable, así que el rendimiento no es un «peso estable»: desde la primera lectura bajo la línea base se
-recorre hacia atrás mientras el salto entre una lectura y la anterior supere `handlingStepG` (1 g), y se toma la
-primera lectura tranquila, la última antes de que la mano toque la taza. Un espresso no sube más de unos 0,4 g cada
-100 ms, así que un salto mayor es la mano, tanto al apretar la taza como al levantarla. Si no hay ninguna lectura
-tranquila en los 2 s anteriores, se toma la última lectura válida antes de la caída.
+peso nunca está estable, así que el rendimiento no es un «peso estable»: en los 2 s anteriores a la primera lectura
+bajo la línea base se busca el salto más antiguo entre una lectura y la anterior de más de `handlingStepG` (1 g), hacia
+arriba o hacia abajo, y se toma la lectura de antes de ese salto: la última antes de que la mano toque la taza, aunque
+la mano se quede quieta un momento apretándola. Un espresso no sube más de unos 0,4 g cada 100 ms, así que un salto
+mayor es la mano, tanto al apretar la taza como al levantarla. Si ese salto es el primero de los 2 s (no se sabe si la
+lectura de antes ya era la mano), se toma la última lectura válida antes de la caída.
 
 **Tara durante el shot:** en `Extracting`, una tara confirmada no cambia el rendimiento: la línea base baja el peso de
 justo antes de que la báscula se pusiera a cero. Ese instante es el salto a cero de las lecturas, y el ACK de la tara y

@@ -478,17 +478,17 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   }
 
   /**
-   * El rendimiento de una taza retirada: desde la lectura bajo la línea base se retrocede mientras el salto entre dos
-   * lecturas seguidas supere [EspressoConfig.handlingStepG] (la mano apretando o levantando la taza) y se toma la primera
-   * lectura tranquila. Sin ninguna en la ventana, la última lectura válida antes de la caída.
+   * El rendimiento de una taza retirada: la lectura anterior al salto más antiguo de la ventana (más de
+   * [EspressoConfig.handlingStepG] entre dos lecturas seguidas, hacia arriba o hacia abajo), la última antes de que
+   * la mano tocara la taza, aunque la mano se quede quieta un momento apretándola. Si ese salto es el primero de la
+   * ventana no se sabe si la lectura de antes ya era la mano, y se toma la última lectura válida antes de la caída.
    */
   private fun openCupFall(reading: Reading): CupFall {
     val readings = recent.toList()
     val last = readings.lastIndex
-    var i = last
-    while (i > 0 && abs(readings[i].weightG - readings[i - 1].weightG) > config.handlingStepG) i--
+    val jump = (1..last).firstOrNull { abs(readings[it].weightG - readings[it - 1].weightG) > config.handlingStepG }
     val before = readings.subList(0, last).lastOrNull { it.valid }
-    val calm = readings.getOrNull(i)?.takeIf { i in 1 until last }
+    val calm = jump?.takeIf { it >= 2 }?.let { readings[it - 1] }?.takeIf { it.valid }
     val weightG = calm?.weightG ?: before?.weightG ?: baselineG
     val cutMs = (calm ?: before)?.let { it.nowMs - t0 } ?: (reading.nowMs - t0)
     return CupFall(reading.nowMs, (weightG - baselineG).coerceAtLeast(0.0), cutMs)
