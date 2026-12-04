@@ -129,7 +129,8 @@ Clase nueva en `brew/`. Reutiliza `BrewSample`, `FinishedBrew` y el códec de cu
   - Desde `Pumping`: se guarda `firstDropMs` = primeras gotas − `t0`. Estado `Extracting`.
   - Desde `Armed` (sin botón): `t0` = las primeras gotas y `firstDropMs = 0`. Estado `Extracting`.
 - **Sin gotas:** en `Pumping`, si pasan `noDropTimeoutMs` (60 s) sin primeras gotas, el shot se
-  cancela sin guardarse y se vuelve a Preparar con un aviso.
+  cancela sin guardarse y se vuelve a Preparar con un aviso. Terminar (o salir) antes de las gotas
+  también lo cancela sin guardarlo, pero sin aviso.
 
 **Fin:**
 

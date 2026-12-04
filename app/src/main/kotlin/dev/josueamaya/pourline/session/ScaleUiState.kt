@@ -19,6 +19,12 @@ import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.scale.cleanDeviceText
 import dev.josueamaya.pourline.settings.ReferenceKey
 
+/**
+ * Un shot de espresso cancelado sin guardar (SPEC-015, D25), identificado por el instante de la cancelación [atMs]. La
+ * sesión vuelve a Preparar con cualquiera; solo [noDrops] (sin gotas en 60 s) muestra el aviso.
+ */
+data class CancelledShot(val atMs: Long, val noDrops: Boolean)
+
 /** Estado del guardado de la última sesión terminada. */
 sealed interface SavedBrew {
   data object Saving : SavedBrew
@@ -134,10 +140,10 @@ data class ScaleUiState(
   /** La sesión de espresso (SPEC-015); `null` sin sesión de espresso abierta. */
   val espresso: EspressoUi? = null,
   /**
-   * Un shot de espresso cancelado sin guardar (sin gotas en 60 s, o Terminar antes de ellas): identifica el shot para que
-   * Preparar muestre el aviso una sola vez. `null` si no hay ninguno por avisar.
+   * Un shot de espresso cancelado sin guardar (sin gotas en 60 s, o Terminar antes de ellas): la sesión vuelve a
+   * Preparar, que lo da por visto y, solo si fue por falta de gotas, avisa una vez. `null` si no hay ninguno pendiente.
    */
-  val cancelledShot: Long? = null,
+  val cancelledShot: CancelledShot? = null,
 ) {
   /** La unidad de la sesión: la de la báscula, o gramos sin báscula. */
   val sessionUnit: WeightUnit get() = if (scaleless) WeightUnit.GRAMS else unit

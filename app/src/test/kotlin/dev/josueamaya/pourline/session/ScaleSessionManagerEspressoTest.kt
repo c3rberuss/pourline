@@ -225,7 +225,7 @@ class ScaleSessionManagerEspressoTest {
 
     advanceSeconds(61)
 
-    assertNotNull(ui.cancelledShot)
+    assertTrue(ui.cancelledShot!!.noDrops)
     assertFalse(ui.hasSession)
     assertNull(ui.espresso)
     assertNull(ui.prep)
@@ -241,7 +241,25 @@ class ScaleSessionManagerEspressoTest {
 
     manager.finishBrew()
 
-    assertNotNull(ui.cancelledShot)
+    // La sesión se cierra (la pantalla vuelve a Preparar), pero sin el aviso de los 60 s.
+    assertFalse(ui.cancelledShot!!.noDrops)
+    assertFalse(ui.hasSession)
+    assertTrue(saver.calls.isEmpty())
+  }
+
+  @Test
+  fun `leaving or closing the connection before the first drops cancels without the notice`() {
+    manager.openEspressoSession(freePlan)
+    manager.startShot()
+    manager.endSession()
+    assertFalse(ui.cancelledShot!!.noDrops)
+    assertFalse(ui.hasSession)
+
+    manager.acknowledgeCancelledShot()
+    manager.openEspressoSession(freePlan)
+    manager.startShot()
+    manager.disconnect()
+    assertFalse(ui.cancelledShot!!.noDrops)
     assertFalse(ui.hasSession)
     assertTrue(saver.calls.isEmpty())
   }

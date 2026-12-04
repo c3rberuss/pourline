@@ -545,7 +545,7 @@ class EspressoSessionTest {
     s.hold(100)
 
     assertEquals(EspressoPhase.CANCELLED, s.phase)
-    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled), s.effects)
+    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled(CancelReason.NO_DROPS)), s.effects)
     assertEquals(BrewPhase.Armed, s.state.brew.phase)
     assertTrue(s.finishedBrews.isEmpty())
   }
@@ -563,7 +563,7 @@ class EspressoSessionTest {
     s.tick()
 
     assertEquals(EspressoPhase.CANCELLED, s.phase)
-    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled), s.effects)
+    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled(CancelReason.NO_DROPS)), s.effects)
   }
 
   @Test
@@ -576,7 +576,7 @@ class EspressoSessionTest {
     s.finish()
 
     assertEquals(EspressoPhase.CANCELLED, s.phase)
-    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled), s.effects)
+    assertEquals(listOf(BrewEffect.PauseTimer, BrewEffect.Cancelled(CancelReason.MANUAL)), s.effects)
   }
 
   @Test
@@ -589,7 +589,10 @@ class EspressoSessionTest {
     s.disconnect()
 
     assertEquals(EspressoPhase.CANCELLED, s.phase)
-    assertEquals(1, s.cancelledCount)
+    assertEquals(
+      listOf(BrewEffect.Cancelled(CancelReason.DISCONNECTED)),
+      s.effects.filterIsInstance<BrewEffect.Cancelled>(),
+    )
     assertTrue(s.finishedBrews.isEmpty())
   }
 

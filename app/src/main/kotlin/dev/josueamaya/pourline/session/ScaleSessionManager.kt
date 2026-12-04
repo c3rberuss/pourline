@@ -5,6 +5,7 @@ import android.util.Log
 import dev.josueamaya.pourline.brew.BrewEffect
 import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.BrewSession
+import dev.josueamaya.pourline.brew.CancelReason
 import dev.josueamaya.pourline.brew.EspressoConfig
 import dev.josueamaya.pourline.brew.EspressoPhase
 import dev.josueamaya.pourline.brew.EspressoSession
@@ -612,7 +613,7 @@ class ScaleSessionManager(
         BrewEffect.StartTimer -> ScaleCommands.startTimer()
         BrewEffect.PauseTimer -> ScaleCommands.pauseTimer()
         BrewEffect.ResetTimer -> ScaleCommands.resetTimer()
-        is BrewEffect.Finished, BrewEffect.Cancelled, BrewEffect.YieldAlert -> null
+        is BrewEffect.Finished, is BrewEffect.Cancelled, BrewEffect.YieldAlert -> null
       }
     }
     val finished = effects.filterIsInstance<BrewEffect.Finished>()
@@ -623,14 +624,14 @@ class ScaleSessionManager(
     if (finished.isNotEmpty() || effects.any { it is BrewEffect.Cancelled }) stopSimulatedPour()
     finished.forEach { save(it.brew) }
     if (frames.isNotEmpty()) send(frames)
-    if (espressoOpen && effects.any { it is BrewEffect.Cancelled }) cancelShot()
+    effects.firstNotNullOfOrNull { it as? BrewEffect.Cancelled }?.takeIf { espressoOpen }?.let { cancelShot(it.reason) }
   }
 
   /**
    * El shot se canceló (sin gotas en 60 s, o Terminar antes de ellas; D25): la sesión se cierra sin guardar, como
-   * [discardSession], y [ScaleUiState.cancelledShot] avisa a las pantallas. Se identifica con el instante de la cancelación.
+   * [discardSession], y [ScaleUiState.cancelledShot] avisa a las pantallas. Solo [CancelReason.NO_DROPS] lleva aviso.
    */
-  private fun cancelShot() {
+  private fun cancelShot(reason: CancelReason) {
     val at = clock()
     armed = false
     prep = null
@@ -638,7 +639,7 @@ class ScaleSessionManager(
     forgetFrozen()
     closeEspresso()
     session.setDoseGrams(null)
-    publish { it.copy(dose = null, cancelledShot = at) }
+    publish { it.copy(dose = null, cancelledShot = CancelledShot(at, noDrops = reason == CancelReason.NO_DROPS)) }
   }
 
   /** Cierra la sesión de espresso: el gestor vuelve a publicar la `BrewSession`. */
@@ -770,7 +771,7 @@ class ScaleSessionManager(
     if (finished.isNotEmpty()) armed = false
     finished.forEach { save(it.brew) }
     // Sin gotas, el shot se cancela (no hay nada que guardar); el temporizador no se pausa: la conexión se cierra ya.
-    if (espressoOpen && effects.any { it is BrewEffect.Cancelled }) cancelShot()
+    effects.firstNotNullOfOrNull { it as? BrewEffect.Cancelled }?.takeIf { espressoOpen }?.let { cancelShot(it.reason) }
     connection.value = null
     current.disconnect()
     if (!scaleless) stopCountdown()

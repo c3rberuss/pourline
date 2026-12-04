@@ -10,6 +10,7 @@ import dev.josueamaya.pourline.grinder.GrindCardState
 import dev.josueamaya.pourline.scale.ConnectionState
 import dev.josueamaya.pourline.session.ActiveTarget
 import dev.josueamaya.pourline.session.BrewPlan
+import dev.josueamaya.pourline.session.CancelledShot
 import dev.josueamaya.pourline.session.RememberedScale
 import dev.josueamaya.pourline.session.ScaleError
 import dev.josueamaya.pourline.session.ScaleMemory
@@ -55,8 +56,8 @@ data class PrepareUiState(
   val freeKind: FreeKind = FreeKind.FILTER,
   /** La entrada libre de espresso (en memoria; dosis 18 g al empezar). */
   val espressoFree: EspressoFreeInput = EspressoFreeInput(),
-  /** El shot de espresso cancelado sin guardar, por avisar una sola vez; ver [ScaleUiState.cancelledShot]. */
-  val cancelledShot: Long? = null,
+  /** El shot de espresso cancelado sin guardar, por dar por visto; ver [ScaleUiState.cancelledShot]. */
+  val cancelledShot: CancelledShot? = null,
 ) {
   /** El objetivo de la receta elegida si es de espresso; `null` con otra receta o sin ella. */
   val espressoTarget: EspressoTarget? get() = target?.espresso

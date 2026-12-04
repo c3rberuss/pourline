@@ -186,7 +186,7 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   /** Evalúa la cancelación, el tope de duración y, con la báscula callada, el peso estable. */
   fun onTick(nowMs: Long): List<BrewEffect> {
     when (phase) {
-      EspressoPhase.PUMPING -> if (nowMs - t0 >= config.noDropTimeoutMs) cancel()
+      EspressoPhase.PUMPING -> if (nowMs - t0 >= config.noDropTimeoutMs) cancel(CancelReason.NO_DROPS)
       EspressoPhase.EXTRACTING -> {
         expireTare(nowMs)
         if (nowMs - t0 >= config.maxDurationMs) {
@@ -207,7 +207,7 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
   fun finish(nowMs: Long): List<BrewEffect> {
     when (phase) {
       EspressoPhase.EXTRACTING -> finishWith(FinishReason.MANUAL, nowMs - t0, currentYieldG())
-      EspressoPhase.PUMPING -> cancel()
+      EspressoPhase.PUMPING -> cancel(CancelReason.MANUAL)
       else -> Unit
     }
     publish()
@@ -220,7 +220,7 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
         rest.clear()
         candidate = null
       }
-      EspressoPhase.PUMPING -> cancel()
+      EspressoPhase.PUMPING -> cancel(CancelReason.DISCONNECTED)
       EspressoPhase.EXTRACTING -> finishWith(FinishReason.DISCONNECTED, samples.lastOrNull()?.tMs ?: (nowMs - t0), currentYieldG())
       EspressoPhase.FINISHED, EspressoPhase.CANCELLED -> Unit
     }
@@ -243,7 +243,7 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
 
   private fun onWaiting(reading: Reading) {
     if (phase == EspressoPhase.PUMPING && reading.nowMs - t0 >= config.noDropTimeoutMs) {
-      cancel()
+      cancel(CancelReason.NO_DROPS)
       return
     }
     val confirmed = trackFirstDrops(reading)
@@ -346,14 +346,14 @@ class EspressoSession(private val config: EspressoConfig = EspressoConfig()) {
     }
   }
 
-  private fun cancel() {
+  private fun cancel(reason: CancelReason) {
     phase = EspressoPhase.CANCELLED
     samples = ArrayList()
     snapshot = emptyList()
     candidate = null
     rest.clear()
     if (lastTimer == TimerStatus.RUNNING) pending += BrewEffect.PauseTimer
-    pending += BrewEffect.Cancelled
+    pending += BrewEffect.Cancelled(reason)
     dirty = true
   }
 

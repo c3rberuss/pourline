@@ -88,10 +88,22 @@ sealed interface BrewEffect {
   data class Finished(val brew: FinishedBrew) : BrewEffect
 
   /** Espresso (SPEC-015): el shot se cancela sin guardarse (no cayeron gotas). No va seguido de [Finished]. */
-  data object Cancelled : BrewEffect
+  data class Cancelled(val reason: CancelReason) : BrewEffect
 
   /** Espresso (SPEC-015): el peso llegó a `objetivo − N`. Suena una sola vez por shot. */
   data object YieldAlert : BrewEffect
+}
+
+/** Por qué se canceló un shot de espresso sin primeras gotas. Solo [NO_DROPS] avisa en Preparar. */
+enum class CancelReason {
+  /** Pasaron `noDropTimeoutMs` desde Iniciar sin gotas. */
+  NO_DROPS,
+
+  /** Terminar, salir de la sesión o cerrar la conexión antes de las gotas. */
+  MANUAL,
+
+  /** La báscula se desconectó antes de las gotas. */
+  DISCONNECTED,
 }
 
 /** Lo que el ViewModel necesita para guardar una sesión terminada. */

@@ -39,7 +39,7 @@ class FakeEspressoScale(
   val pauseTimerCount: Int get() = effects.count { it == BrewEffect.PauseTimer }
   val resetTimerCount: Int get() = effects.count { it == BrewEffect.ResetTimer }
   val alertCount: Int get() = effects.count { it == BrewEffect.YieldAlert }
-  val cancelledCount: Int get() = effects.count { it == BrewEffect.Cancelled }
+  val cancelledCount: Int get() = effects.count { it is BrewEffect.Cancelled }
 
   fun clearEffects() = effects.clear()
 
@@ -52,7 +52,7 @@ class FakeEspressoScale(
         BrewEffect.StartTimer -> TimerStatus.RUNNING
         BrewEffect.PauseTimer -> TimerStatus.PAUSED
         BrewEffect.ResetTimer -> TimerStatus.RESET
-        is BrewEffect.Finished, BrewEffect.Cancelled, BrewEffect.YieldAlert -> continue
+        is BrewEffect.Finished, is BrewEffect.Cancelled, BrewEffect.YieldAlert -> continue
       }
       timer = status
       apply(session.onTimer(status, nowMs))

@@ -166,7 +166,7 @@ fun SessionScreen(
     }
   }
   KeepScreenOn()
-  // Un shot de espresso cancelado sin guardar (sin gotas en 60 s) cierra la sesión: Preparar muestra el aviso (D25).
+  // Un shot de espresso cancelado sin guardar cierra la sesión: Preparar avisa si fue por falta de gotas (D25).
   LaunchedEffect(ui.cancelledShot) {
     if (ui.cancelledShot != null) onDone()
   }

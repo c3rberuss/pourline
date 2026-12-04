@@ -149,12 +149,11 @@ fun PrepareScreen(
   val commandError = stringResource(R.string.scale_error_command)
   val saveError = stringResource(R.string.scale_error_save)
   val cancelledShotText = stringResource(R.string.prepare_espresso_cancelled)
-  // Un shot de espresso cancelado sin guardar (sin gotas en 60 s): se avisa una vez y se da por visto.
+  // Un shot de espresso cancelado sin guardar se da por visto; solo sin gotas en 60 s se avisa (a mano, no).
   LaunchedEffect(ui.cancelledShot) {
-    if (ui.cancelledShot != null) {
-      snackbar.showAntMessage(cancelledShotText, AntStatus.Warning)
-      viewModel.acknowledgeCancelledShot()
-    }
+    val shot = ui.cancelledShot ?: return@LaunchedEffect
+    if (shot.noDrops) snackbar.showAntMessage(cancelledShotText, AntStatus.Warning)
+    viewModel.acknowledgeCancelledShot()
   }
   val removedError = stringResource(R.string.target_error_removed)
   val unreadableError = stringResource(R.string.target_error_unreadable)
