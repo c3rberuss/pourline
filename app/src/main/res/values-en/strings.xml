@@ -350,6 +350,11 @@
     <string name="settings_countdown_value">%1$d s</string>
     <string name="settings_countdown_hint">Seconds before the timer starts when you tap “Start timer”, with or without a scale. With a scale, if you start pouring earlier, the brew starts right away.</string>
     <string name="settings_stage_title">Step guide</string>
+    <string name="settings_espresso_alert_title">Espresso alert</string>
+    <string name="settings_espresso_alert_value">%1$s g before the target</string>
+    <string name="settings_espresso_alert_hint">Sounds a few grams before the target yield, so you can stop the pump in time.</string>
+    <string name="settings_espresso_alert_increase">Alert earlier</string>
+    <string name="settings_espresso_alert_decrease">Alert later</string>
     <string name="settings_scale_title">Scale</string>
     <string name="settings_scale_without">Without scale</string>
     <string name="settings_scale_with">With scale</string>

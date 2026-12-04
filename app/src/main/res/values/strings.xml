@@ -349,6 +349,11 @@
     <string name="settings_countdown_value">%1$d s</string>
     <string name="settings_countdown_hint">Segundos antes de que arranque el reloj al pulsar «Empezar timer», con o sin báscula. Con báscula, si empiezas a verter antes, la preparación empieza enseguida.</string>
     <string name="settings_stage_title">Guía de pasos</string>
+    <string name="settings_espresso_alert_title">Aviso del espresso</string>
+    <string name="settings_espresso_alert_value">%1$s g antes del objetivo</string>
+    <string name="settings_espresso_alert_hint">Suena unos gramos antes del rendimiento objetivo, para parar la bomba a tiempo.</string>
+    <string name="settings_espresso_alert_increase">Avisar antes</string>
+    <string name="settings_espresso_alert_decrease">Avisar más tarde</string>
     <string name="settings_scale_title">Báscula</string>
     <string name="settings_scale_without">Sin báscula</string>
     <string name="settings_scale_with">Con báscula</string>
