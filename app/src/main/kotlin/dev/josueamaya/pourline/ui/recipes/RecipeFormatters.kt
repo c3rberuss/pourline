@@ -26,6 +26,13 @@ internal fun recipeSummary(doseG: Double, totalWaterG: Double, stageCount: Int, 
   time,
 )
 
+/** "18 g → 36 g · 25–30 s": un espresso muestra la dosis, el rendimiento y, si lo tiene, el rango de tiempo del shot. */
+@Composable
+internal fun espressoRecipeSummary(doseG: Double, yieldG: Double, minS: Int?, maxS: Int?): String {
+  val amounts = stringResource(R.string.recipe_summary_espresso, formatGrams(doseG), formatGrams(yieldG))
+  return if (minS != null && maxS != null) "$amounts · ${stringResource(R.string.espresso_time_range, minS, maxS)}" else amounts
+}
+
 /**
  * Los textos de lo recortado, siempre en el orden notas, instrucciones y nombres. Con [partialInstructions] (se quitaron
  * algunas instrucciones, no todas), las instrucciones son "las instrucciones de algunos pasos" (enmienda 1 de SPEC-009).

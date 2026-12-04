@@ -242,6 +242,8 @@
     <string name="recipe_error_author">100 characters at most</string>
     <string name="recipe_error_source">Enter a link that starts with http:// or https://</string>
     <string name="recipe_summary">%1$s g · %2$s g · %3$s · %4$s · %5$s</string>
+    <string name="recipe_summary_espresso">%1$s g → %2$s g</string>
+    <string name="espresso_time_range">%1$d–%2$d s</string>
     <plurals name="recipe_stage_count">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
@@ -683,6 +685,15 @@
     <string name="prepare_range_error">The dose goes from 5 to 60 g and the ratio from 10 to 20.</string>
     <string name="prepare_dose_range_error">The dose goes from 5 to 60 g.</string>
     <string name="prepare_recipe_scaled">The recipe is for %1$s g: water and steps are adjusted to your dose.</string>
+    <string name="prepare_kind_filter">Filter</string>
+    <string name="prepare_kind_espresso">Espresso</string>
+    <string name="prepare_yield">Yield</string>
+    <string name="prepare_time_min">Min time</string>
+    <string name="prepare_time_max">Max time</string>
+    <string name="prepare_seconds">s</string>
+    <string name="prepare_optional">Optional</string>
+    <string name="prepare_espresso_range_error">Dose 5–30 g, yield 5–150 g, and times 5–120 s, both or neither.</string>
+    <string name="prepare_espresso_cancelled">No drops in 60 s: the shot was cancelled and not saved.</string>
     <string name="scale_card_no_permission">We need Bluetooth permission</string>
     <string name="scale_card_grant">Grant permission</string>
     <string name="scale_card_bluetooth_off">Bluetooth is off</string>
