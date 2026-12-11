@@ -106,7 +106,8 @@ class SessionDriver(private val rule: ComposeTestRule, val env: TestAppDependenc
 
   /**
    * Recorre los pasos previos con la báscula simulada y deja la sesión armada (paso de verter). Con gotero, pone
-   * [dripper] en el paso del gotero o, sin él, lo salta; la dosis se añade encima. Sin gotero, el flujo clásico.
+   * [dripper] en el paso del gotero o, sin él, lo salta; la dosis se añade encima y pulsa "Listo para verter". Sin
+   * gotero, el flujo clásico.
    */
   fun reachPourStep(dose: Double = 15.0, dripper: Double? = null) {
     start()
@@ -121,7 +122,10 @@ class SessionDriver(private val rule: ComposeTestRule, val env: TestAppDependenc
       waitStep(PrepStep.DOSE)
     }
     addWeight(dose)
-    if (!dripperFlow()) {
+    if (dripperFlow()) {
+      waitStep(PrepStep.READY)
+      node("prep_ready").performClick()
+    } else {
       waitStep(PrepStep.TARE_FOR_POUR)
       tare()
     }

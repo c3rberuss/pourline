@@ -400,7 +400,18 @@ class PrepFlowTest {
   private fun toArmedPour() {
     toDripperDoseStep()
     hold(115.0, 2_500)
+    flow.ready()
     assertEquals(PrepStep.POUR, step())
+  }
+
+  /**
+   * Con gotero, la dosis ([captured]: solo fija la dosis) lleva a "Listo para verter"; [PrepFlow.ready] arma la sesión.
+   * Devuelve los efectos de "Listo".
+   */
+  private fun ready(captured: List<PrepEffect>): List<PrepEffect> {
+    assertEquals(listOf(PrepEffect.SetDose(flow.state.doseG)), captured)
+    assertEquals(PrepStep.READY, step())
+    return flow.ready()
   }
 
   @Test
@@ -419,11 +430,11 @@ class PrepFlowTest {
   }
 
   @Test
-  fun `the dripper flow goes tare, dripper, dose and pour with numbers 1 to 4`() {
+  fun `the dripper flow goes tare, dripper, dose, ready and pour with numbers 1 to 5`() {
     dripperFlow()
     flow.start(null)
     assertTrue(flow.state.dripperFlow)
-    assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.POUR), flow.state.steps)
+    assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.READY, PrepStep.POUR), flow.state.steps)
     assertEquals(1, flow.state.stepNumber)
     assertTrue(flow.onTared(now).isEmpty())
     assertEquals(PrepStep.DRIPPER, step())
@@ -432,8 +443,11 @@ class PrepFlowTest {
     assertEquals(PrepStep.DOSE, step())
     assertEquals(3, flow.state.stepNumber)
     hold(115.0, 2_500)
-    assertEquals(PrepStep.POUR, step())
+    assertEquals(PrepStep.READY, step())
     assertEquals(4, flow.state.stepNumber)
+    flow.ready()
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(5, flow.state.stepNumber)
   }
 
   @Test
@@ -507,14 +521,14 @@ class PrepFlowTest {
     assertEquals(PrepStep.DOSE, step())
     assertNull(flow.state.dripperG)
     assertTrue(flow.state.dripperSkipped)
-    val effects = hold(115.0, 2_500)
+    val effects = ready(hold(115.0, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(null, 0.0), PrepEffect.Arm), effects)
   }
 
   @Test
   fun `the dose is the stable increase over the dripper and arms without a second tare`() {
     toDripperDoseStep()
-    val effects = hold(115.0, 2_500)
+    val effects = ready(hold(115.0, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
     assertEquals(PrepStep.POUR, step())
     assertEquals(15.0, flow.state.doseG!!, 0.0)
@@ -531,7 +545,7 @@ class PrepFlowTest {
   @Test
   fun `capture now in the dose step subtracts the dripper`() {
     toDripperDoseStep()
-    val effects = flow.captureNow(114.24)
+    val effects = ready(flow.captureNow(114.24))
     assertEquals(listOf(PrepEffect.SetDose(14.2), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
     assertEquals(PrepStep.POUR, step())
     // Sin aumento sobre el gotero no hay nada que capturar.
@@ -543,7 +557,7 @@ class PrepFlowTest {
   @Test
   fun `skipping the dose arms without dose`() {
     toDripperDoseStep()
-    val effects = flow.skipDose()
+    val effects = ready(flow.skipDose())
     assertEquals(listOf(PrepEffect.SetDose(null), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
     assertEquals(PrepStep.POUR, step())
     assertTrue(flow.state.doseSkipped)
@@ -554,7 +568,7 @@ class PrepFlowTest {
   fun `a known dose is recaptured as the increase when it differs by more than 0_3 g`() {
     toDripperDoseStep(knownDose = 12.0, fromBeans = true)
     assertTrue(flow.state.beansDose)
-    val effects = hold(115.0, 2_500)
+    val effects = ready(hold(115.0, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
     assertEquals(15.0, flow.state.doseG!!, 0.0)
     assertFalse(flow.state.beansDose)
@@ -563,7 +577,7 @@ class PrepFlowTest {
   @Test
   fun `a known dose is kept when the increase differs by 0_3 g or less`() {
     toDripperDoseStep(knownDose = 15.0, fromBeans = true)
-    val effects = hold(115.2, 2_500)
+    val effects = ready(hold(115.2, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), effects)
     assertEquals(15.0, flow.state.doseG!!, 0.0)
     assertFalse(flow.state.beansDose)
@@ -580,18 +594,19 @@ class PrepFlowTest {
   @Test
   fun `with a known dose skip keeps it and arms`() {
     toDripperDoseStep(knownDose = 15.0)
-    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.skipDose())
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), ready(flow.skipDose()))
     assertEquals(15.0, flow.state.doseG!!, 0.0)
     assertFalse(flow.state.doseSkipped)
 
     toDripperDoseStep(knownDose = 15.0)
-    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.skip())
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), ready(flow.skip()))
   }
 
   @Test
   fun `in the pour step the dose is recaptured up to 110 percent`() {
     toDripperDoseStep()
     hold(108.0, 2_500) // una pausa con 8 g: captura temprana
+    flow.ready()
     assertEquals(PrepStep.POUR, step())
     assertEquals(8.0, flow.state.doseG!!, 0.0)
     assertEquals(listOf(PrepEffect.SetDose(15.0)), hold(115.0, 2_500))
@@ -614,6 +629,7 @@ class PrepFlowTest {
   fun `there is no recapture in the pour step when the dose was skipped`() {
     toDripperDoseStep()
     flow.skipDose()
+    flow.ready()
     assertTrue(hold(120.0, 3_000).isEmpty())
     assertNull(flow.state.doseG)
   }
@@ -626,7 +642,7 @@ class PrepFlowTest {
     assertEquals(105.0, flow.state.tareOffsetG!!, 0.0)
     assertEquals(PrepStep.DOSE, step())
     // Tras tarar con 105 g encima, el café completo marca 10 g: la dosis sigue siendo el aumento sobre el gotero.
-    val effects = hold(10.0, 2_500)
+    val effects = ready(hold(10.0, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 105.0), PrepEffect.Arm), effects)
   }
 
@@ -641,7 +657,7 @@ class PrepFlowTest {
     assertEquals(PrepStep.DRIPPER, step())
     hold(40.0, 2_500)
     assertEquals(40.0, flow.state.dripperG!!, 0.0)
-    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(40.0, 60.0), PrepEffect.Arm), hold(55.0, 2_500))
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(40.0, 60.0), PrepEffect.Arm), ready(hold(55.0, 2_500)))
   }
 
   @Test
@@ -660,7 +676,7 @@ class PrepFlowTest {
     assertTrue(flow.onTared(now).isEmpty())
     assertNull(flow.state.tareOffsetG)
     hold(100.0, 2_500)
-    val effects = hold(115.0, 2_500)
+    val effects = ready(hold(115.0, 2_500))
     assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, null), PrepEffect.Arm), effects)
   }
 
@@ -703,6 +719,89 @@ class PrepFlowTest {
     flow.onTared(now)
     hold(100.0, 2_500)
     assertEquals(100.0, flow.state.dripperG!!, 0.0)
+  }
+
+  // --- Listo para verter y reinicio ---
+
+  @Test
+  fun `with the dripper the dose waits for ready without arming so WDT pressure is not water`() {
+    toDripperDoseStep()
+    assertEquals(listOf(PrepEffect.SetDose(15.0)), hold(115.0, 2_500))
+    assertEquals(PrepStep.READY, step())
+    // El WDT presiona el café: el peso sube y baja, pero la sesión no está armada y nada cambia.
+    assertTrue(hold(140.0, 800).isEmpty())
+    assertTrue(hold(121.0, 600).isEmpty())
+    assertTrue(hold(115.0, 1_000).isEmpty())
+    assertEquals(PrepStep.READY, step())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertTrue(flow.startTimer().isEmpty())
+  }
+
+  @Test
+  fun `coffee added while waiting for ready corrects the dose`() {
+    toDripperDoseStep()
+    hold(108.0, 2_500) // captura temprana: 8 g
+    assertEquals(PrepStep.READY, step())
+    assertEquals(listOf(PrepEffect.SetDose(15.0)), hold(115.0, 2_500))
+    assertEquals(PrepStep.READY, step())
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.ready())
+  }
+
+  @Test
+  fun `ready only acts in the ready step`() {
+    toDripperDoseStep()
+    assertTrue(flow.ready().isEmpty())
+    assertEquals(PrepStep.DOSE, step())
+    toDripperStep()
+    assertTrue(flow.ready().isEmpty())
+    assertEquals(PrepStep.DRIPPER, step())
+  }
+
+  @Test
+  fun `the classic flow has no ready step`() {
+    flow.start(null)
+    flow.onTared(now)
+    hold(15.0, 2_500)
+    assertEquals(PrepStep.TARE_FOR_POUR, step())
+    flow.onTared(now)
+    assertEquals(PrepStep.POUR, step())
+  }
+
+  @Test
+  fun `rearming with the dripper goes back to ready keeping the dose and the dripper`() {
+    toArmedPour()
+    assertTrue(flow.rearm().isEmpty())
+    assertEquals(PrepStep.READY, step())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+    assertEquals(100.0, flow.state.dripperG!!, 0.0)
+    assertEquals(listOf(PrepEffect.SetDose(15.0), PrepEffect.SetDripper(100.0, 0.0), PrepEffect.Arm), flow.ready())
+  }
+
+  @Test
+  fun `after water in the pour step rearming does not recapture the dose`() {
+    toArmedPour()
+    hold(119.0, 3_000) // agua: sin recaptura desde aquí
+    flow.rearm()
+    assertTrue(hold(119.0, 3_000).isEmpty())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `rearming the classic flow stays in the pour step and arms`() {
+    flow.start(null)
+    flow.onTared(now)
+    hold(15.0, 2_500)
+    flow.onTared(now)
+    assertEquals(listOf(PrepEffect.Arm), flow.rearm())
+    assertEquals(PrepStep.POUR, step())
+    assertEquals(15.0, flow.state.doseG!!, 0.0)
+  }
+
+  @Test
+  fun `rearming before the pour step does nothing`() {
+    toDripperDoseStep()
+    assertTrue(flow.rearm().isEmpty())
+    assertEquals(PrepStep.DOSE, step())
   }
 
   // --- Espresso (SPEC-015) ---

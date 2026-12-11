@@ -40,7 +40,7 @@ App Android para preparar café de filtro y espresso con las básculas TIMEMORE 
 - **Recetas paso a paso** con cuatro tipos de paso: Verter, Remover, Esperar y Acción. Cada tipo tiene su color, y el cambio de paso se avisa con sonido y vibración.
 - **Recetas recomendadas**: recetas de baristas y campeonatos en Recetas > Recomendadas. Se preparan tal cual, sin guardarlas, o se guarda una copia para ajustarla. El catálogo vive en [`catalog/recipes.json`](catalog/README.md) y se actualiza sin publicar una versión nueva.
 - **Cuenta atrás de inicio** y tiempo total de la receta a la vista.
-- **Pasos previos guiados**: tara, dosis y vertido. Con V60, V60 NEO, Kalita Wave u Origami, la app pesa el gotero antes del café y no hace falta una segunda tara.
+- **Pasos previos guiados**: tara, dosis y vertido. Con V60, V60 NEO, Kalita Wave u Origami, la app pesa el gotero antes del café y no hace falta una segunda tara. Tras la dosis, la sesión espera a «Listo para verter», así puedes nivelar el café con WDT sin que arranque el reloj. «Reiniciar» deshace un arranque en falso y conserva la dosis.
 - **Pesar los granos** antes de moler y usar ese peso como dosis.
 - **Gráfica de vertido en tiempo real**: peso, flujo y regularidad del chorro, comparados con la curva objetivo de la receta.
 - **Bebida real**: al levantar el gotero, la preparación termina sola y guarda el peso de la bebida que quedó en la jarra. Se puede corregir después en el historial.

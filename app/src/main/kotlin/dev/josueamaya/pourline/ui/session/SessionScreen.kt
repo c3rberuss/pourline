@@ -152,6 +152,7 @@ fun SessionScreen(
   val launcher = rememberShareLauncher(shareSender ?: rememberShareSender(), snackbar)
   var exitDialog by rememberSaveable { mutableStateOf(false) }
   var optionsOpen by rememberSaveable { mutableStateOf(false) }
+  var restartDialog by rememberSaveable { mutableStateOf(false) }
 
   val commandError = stringResource(R.string.scale_error_command)
   val saveError = stringResource(R.string.scale_error_save)
@@ -246,7 +247,7 @@ fun SessionScreen(
           // La sesión de espresso tiene sus propios paneles (D37).
           ui.espresso != null -> EspressoPanel(ui, phase, mode, session)
           phase is BrewPhase.Active && ui.scaleless -> ScalelessActivePanel(ui, onFinish = session::finishBrew)
-          phase is BrewPhase.Active -> ActivePanel(ui, mode, onFinish = session::finishBrew)
+          phase is BrewPhase.Active -> ActivePanel(ui, mode, onFinish = session::finishBrew, onRestart = { restartDialog = true })
           phase is BrewPhase.Armed && ui.scaleless -> ScalelessReadyPanel(ui, onStart = session::scalelessStartTimer)
           ui.prep != null -> PrepPanel(ui, ui.prep!!, session, grind, onAddGrinder, onFixGrinder, onOpenConverter)
           else -> Unit
@@ -290,6 +291,27 @@ fun SessionScreen(
     )
   }
 
+  if (restartDialog) {
+    AntChoiceModal(
+      title = stringResource(R.string.restart_title),
+      text = stringResource(R.string.restart_text),
+      choices = listOf(
+        AntModalChoice(
+          stringResource(R.string.restart_confirm),
+          {
+            restartDialog = false
+            session.restartPrep()
+          },
+          "restart_confirm",
+          danger = true,
+        ),
+        AntModalChoice(stringResource(R.string.restart_cancel), { restartDialog = false }, "restart_cancel"),
+      ),
+      onDismiss = { restartDialog = false },
+      modifier = Modifier.testTag("restart_dialog"),
+    )
+  }
+
   if (optionsOpen) {
     SessionOptionsSheet(
       expert = mode == ExperienceMode.EXPERT,
@@ -297,9 +319,14 @@ fun SessionScreen(
       unit = ui.sessionUnit,
       unitEnabled = ui.connection == ConnectionState.Ready && !ui.scaleless,
       onUnitChange = { session.toggleUnit() },
-      // Sin báscula, "Reiniciar" solo tiene sentido al terminar: en `Armed` no habría nada que reiniciar.
-      restartEnabled = if (ui.scaleless) phase is BrewPhase.Finished else phase !is BrewPhase.Active,
-      onRestart = session::restartPrep,
+      // Sin báscula, "Reiniciar" solo tiene sentido al terminar: en `Armed` no habría nada que reiniciar. Un shot de
+      // espresso en marcha no se reinicia; una preparación en marcha sí, con confirmación (vuelve a esperar el agua).
+      restartEnabled = when {
+        ui.scaleless -> phase is BrewPhase.Finished
+        ui.espresso != null -> phase !is BrewPhase.Active
+        else -> true
+      },
+      onRestart = { if (phase is BrewPhase.Active) restartDialog = true else session.restartPrep() },
       simulation = if (ui.isSimulated && !ui.scaleless) {
         SimulationActions(
           hasTarget = ui.target != null && ui.espresso == null,
@@ -396,6 +423,7 @@ private fun PrepPanel(
       PrepStep.TARE -> R.string.prep_step_tare
       PrepStep.DRIPPER -> R.string.prep_step_dripper
       PrepStep.DOSE -> R.string.prep_step_dose
+      PrepStep.READY -> R.string.prep_step_ready
       PrepStep.TARE_FOR_POUR -> R.string.prep_step_tare_pour
       PrepStep.POUR -> R.string.prep_step_pour
     },
@@ -412,6 +440,7 @@ private fun PrepPanel(
         stringResource(R.string.prep_instruction_dose)
       }
     }
+    PrepStep.READY -> stringResource(R.string.prep_instruction_ready)
     // Con los granos pesados en Preparar, el café molido aún no está en la báscula.
     PrepStep.TARE_FOR_POUR -> stringResource(if (prep.beansDose) R.string.prep_instruction_add_ground else R.string.prep_instruction_tare_pour)
     PrepStep.POUR -> stringResource(R.string.prep_instruction_pour)
@@ -430,7 +459,7 @@ private fun PrepPanel(
       textAlign = TextAlign.Center,
     )
     AntText(
-      stringResource(R.string.prep_step_label, stepNumber, stepName),
+      stringResource(R.string.prep_step_label, stepNumber, stepName, prep.steps.size),
       Modifier.fillMaxWidth().testTag("prep_step_label"),
       type = AntTextType.Secondary,
     )
@@ -460,7 +489,11 @@ private fun PrepPanel(
         )
       }
       PrepStep.TARE_FOR_POUR -> DoseLine(prep, unit, showMissing = true)
-      // Con gotero, el último paso recuerda lo que se pesó: el gotero y la dosis.
+      // Con gotero, los dos últimos pasos recuerdan lo que se pesó: el gotero y la dosis.
+      PrepStep.READY -> {
+        DripperLine(prep, unit)
+        DoseLine(prep, unit, showMissing = true)
+      }
       PrepStep.POUR -> if (prep.dripperFlow) {
         DripperLine(prep, unit)
         DoseLine(prep, unit, showMissing = true)
@@ -550,6 +583,14 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, hasD
         size = AntSize.Large,
       )
     }
+    PrepStep.READY -> AntButton(
+      stringResource(R.string.prep_ready),
+      onClick = session::prepReady,
+      modifier = Modifier.fillMaxWidth().testTag("prep_ready"),
+      type = AntButtonType.Primary,
+      size = AntSize.Large,
+      enabled = ready,
+    )
     PrepStep.POUR -> AntButton(
       stringResource(R.string.prep_start_timer),
       onClick = session::prepStartTimer,
@@ -561,12 +602,12 @@ private fun PrepButtons(step: PrepStep, ready: Boolean, hasWeight: Boolean, hasD
   }
 }
 
-/** Los cuatro pasos: hecho (marca), actual (resaltado) y pendiente. */
+/** Los pasos previos: hecho (marca), actual (resaltado) y pendiente. */
 @Composable
 private fun PrepStepper(steps: List<PrepStep>, current: PrepStep) {
   val colors = AntTheme.colors
   val currentIndex = steps.indexOf(current)
-  val description = stringResource(R.string.prep_stepper, currentIndex + 1)
+  val description = stringResource(R.string.prep_stepper, currentIndex + 1, steps.size)
   Row(
     Modifier.fillMaxWidth().tourAnchor("prep_stepper").testTag("prep_stepper").semantics { contentDescription = description },
     verticalAlignment = Alignment.CenterVertically,
@@ -608,7 +649,7 @@ private fun PrepStepper(steps: List<PrepStep>, current: PrepStep) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActivePanel(ui: ScaleUiState, mode: ExperienceMode, onFinish: () -> Unit) {
+private fun ActivePanel(ui: ScaleUiState, mode: ExperienceMode, onFinish: () -> Unit, onRestart: () -> Unit) {
   val unit = ui.unit
   val brew = ui.brew
   val target = ui.target
@@ -679,13 +720,23 @@ private fun ActivePanel(ui: ScaleUiState, mode: ExperienceMode, onFinish: () -> 
       } else {
         Box(Modifier.weight(1f))
       }
-      AntButton(
-        text = stringResource(R.string.session_finish),
-        onClick = onFinish,
-        modifier = Modifier.fillMaxWidth().testTag("session_finish"),
-        type = AntButtonType.Primary,
-        size = AntSize.Large,
-      )
+      // "Reiniciar" deshace un arranque en falso (por ejemplo, la presión del WDT) sin salir de la sesión.
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AntTheme.spacing.xs)) {
+        AntButton(
+          text = stringResource(R.string.session_options_restart),
+          onClick = onRestart,
+          modifier = Modifier.weight(1f).testTag("session_restart_brew"),
+          size = AntSize.Large,
+          icon = AntIcons.Reload,
+        )
+        AntButton(
+          text = stringResource(R.string.session_finish),
+          onClick = onFinish,
+          modifier = Modifier.weight(2f).testTag("session_finish"),
+          type = AntButtonType.Primary,
+          size = AntSize.Large,
+        )
+      }
     }
   }
   // Pasar a Básico con la leyenda abierta la cierra: el dial ya no tiene nada que explicar.

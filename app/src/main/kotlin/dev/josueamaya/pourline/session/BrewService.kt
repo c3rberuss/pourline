@@ -159,7 +159,7 @@ class BrewService : Service() {
     return when (notice.stage) {
       BrewNoticeStage.PREP -> {
         val step = notice.prepStep ?: PrepStep.TARE
-        getString(R.string.prep_step_label, notice.prepStepNumber ?: 1, getString(step.label()))
+        getString(R.string.prep_step_label, notice.prepStepNumber ?: 1, getString(step.label()), notice.prepStepCount ?: 4)
       }
       BrewNoticeStage.POURING -> {
         val water = weightText(notice.water ?: 0.0, notice)
@@ -247,6 +247,7 @@ class BrewService : Service() {
       PrepStep.TARE -> R.string.prep_step_tare
       PrepStep.DRIPPER -> R.string.prep_step_dripper
       PrepStep.DOSE -> R.string.prep_step_dose
+      PrepStep.READY -> R.string.prep_step_ready
       PrepStep.TARE_FOR_POUR -> R.string.prep_step_tare_pour
       PrepStep.POUR -> R.string.prep_step_pour
     }

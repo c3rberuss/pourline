@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.josueamaya.pourline.R
+import dev.josueamaya.pourline.brew.BrewPhase
 import dev.josueamaya.pourline.brew.FinishReason
 import dev.josueamaya.pourline.history.BrewFilter
 import dev.josueamaya.pourline.history.BrewMethod
@@ -63,13 +64,13 @@ class DripperFlowTest {
     show()
     driver.start()
     driver.node("prep_instruction").assert(hasText(context.getString(R.string.prep_instruction_tare_jug)))
-    driver.node("prep_stepper").assert(hasContentDescription(context.getString(R.string.prep_stepper, 1)))
-    assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.POUR), manager.ui.value.prep?.steps)
+    driver.node("prep_stepper").assert(hasContentDescription(context.getString(R.string.prep_stepper, 1, 5)))
+    assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.READY, PrepStep.POUR), manager.ui.value.prep?.steps)
 
     driver.tare()
     driver.waitStep(PrepStep.DRIPPER)
     driver.node("prep_step_label")
-      .assert(hasText(context.getString(R.string.prep_step_label, 2, context.getString(R.string.prep_step_dripper))))
+      .assert(hasText(context.getString(R.string.prep_step_label, 2, context.getString(R.string.prep_step_dripper), 5)))
     driver.node("prep_instruction").assert(hasText(context.getString(R.string.prep_instruction_dripper)))
     driver.node("prep_stability").assertExists()
     driver.node("prep_capture").assertExists()
@@ -81,8 +82,17 @@ class DripperFlowTest {
     assertEquals(100.0, manager.ui.value.prep!!.dripperG!!, 0.3)
 
     driver.addWeight(15.0)
-    // Sin segunda tara: de la dosis se pasa directo a verter.
+    // Sin segunda tara: con la dosis, la sesión espera a "Listo para verter" sin armarse (para nivelar con WDT).
+    driver.waitStep(PrepStep.READY)
+    assertFalse(manager.isArmed)
+    driver.node("prep_instruction").assert(hasText(context.getString(R.string.prep_instruction_ready)))
+    driver.node("prep_step_label")
+      .assert(hasText(context.getString(R.string.prep_step_label, 4, context.getString(R.string.prep_step_ready), 5)))
+    driver.node("prep_dripper").assertTextContains("100", substring = true)
+    driver.node("prep_dose").assertTextContains("15", substring = true)
+    driver.node("prep_ready").performClick()
     driver.waitStep(PrepStep.POUR)
+    assertTrue(manager.isArmed)
     assertEquals(15.0, manager.ui.value.prep!!.doseG!!, 0.3)
     assertEquals(15.0, manager.ui.value.dose!!, 0.3)
     driver.node("prep_dripper").assertTextContains("100", substring = true)
@@ -106,7 +116,7 @@ class DripperFlowTest {
     driver.addWeight(18.0)
     waitWeight(97.0)
     driver.node("prep_capture").performClick()
-    driver.waitStep(PrepStep.POUR)
+    driver.waitStep(PrepStep.READY)
     assertEquals(18.0, manager.ui.value.prep!!.doseG!!, 0.3)
   }
 
@@ -120,10 +130,12 @@ class DripperFlowTest {
     driver.waitStep(PrepStep.DOSE)
     assertNull(manager.ui.value.prep!!.dripperG)
     assertFalse(driver.exists("prep_dripper"))
-    // "Saltar" la dosis (sin dosis conocida) pasa a verter sin ella.
+    // "Saltar" la dosis (sin dosis conocida) pasa a "Listo para verter" sin ella.
     driver.node("prep_skip_dose").performClick()
-    driver.waitStep(PrepStep.POUR)
+    driver.waitStep(PrepStep.READY)
     driver.node("prep_dose").assert(hasText(context.getString(R.string.prep_no_dose)))
+    driver.node("prep_ready").performClick()
+    driver.waitStep(PrepStep.POUR)
   }
 
   @Test
@@ -154,20 +166,46 @@ class DripperFlowTest {
     driver.node("prep_start_timer").performClick()
     driver.waitFor("session_timer")
 
-    // 150 g de agua sobre el gotero con la dosis; tras unos segundos se levanta todo menos la jarra.
-    driver.addWeight(150.0)
+    // 210 g de agua (el 84 % de los 250 g de la receta: por debajo del 80 % el levantamiento necesita 20 s estables)
+    // sobre el gotero con la dosis; tras unos segundos se levanta todo menos la jarra.
+    driver.addWeight(210.0)
     Thread.sleep(3_000)
     driver.simulateFromSheet("sim_lift_dripper")
 
     driver.waitFor("session_summary", 5_000)
-    driver.node("summary_beverage").assertTextContains("120", substring = true)
+    driver.node("summary_beverage").assertTextContains("180", substring = true)
     driver.node("summary_reason").assert(hasAnyDescendant(hasText(context.getString(R.string.brew_reason_dripper_lifted))))
 
     rule.waitUntil(10_000) { savedBrews().size == 1 }
     val record = runBlocking { env.brews.get(savedBrews().single().id) }
     assertNotNull(record)
-    assertEquals(120.0, record!!.entity.beverageG!!, 0.1)
+    assertEquals(180.0, record!!.entity.beverageG!!, 0.1)
     assertEquals(FinishReason.DRIPPER_LIFTED, record.entity.finishReason)
+  }
+
+  @Test
+  fun restartDuringTheBrewAsksAndGoesBackToReadyKeepingTheDose() {
+    show()
+    driver.reachPourStep(dose = 15.0, dripper = 100.0)
+    driver.node("prep_start_timer").performClick()
+    driver.waitFor("session_timer")
+
+    driver.node("session_restart_brew").performClick()
+    driver.waitFor("restart_dialog")
+    driver.node("restart_cancel").performClick()
+    assertTrue(manager.ui.value.brew.phase is BrewPhase.Active)
+
+    driver.node("session_restart_brew").performClick()
+    driver.waitFor("restart_confirm")
+    driver.node("restart_confirm").performClick()
+    driver.waitStep(PrepStep.READY)
+    assertTrue(manager.ui.value.brew.phase is BrewPhase.Armed)
+    assertFalse(manager.isArmed)
+    assertEquals(15.0, manager.ui.value.prep!!.doseG!!, 0.3)
+    assertEquals(100.0, manager.ui.value.prep!!.dripperG!!, 0.3)
+    driver.node("prep_ready").assertExists()
+    Thread.sleep(500)
+    assertTrue(savedBrews().isEmpty())
   }
 
   @Test
