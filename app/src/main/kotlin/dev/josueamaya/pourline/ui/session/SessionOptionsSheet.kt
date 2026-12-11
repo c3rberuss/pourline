@@ -41,7 +41,7 @@ class SimulationActions(
  * simulación.
  *
  * @param unitEnabled la unidad solo se cambia con la báscula `Ready`.
- * @param restartEnabled "Reiniciar" está deshabilitado en `Active` (la X ya ofrece terminar o descartar).
+ * @param restartEnabled "Reiniciar" está deshabilitado sin báscula en `Armed` y `Active` y en un shot de espresso en marcha.
  * @param simulation `null` con una báscula real.
  */
 @Composable

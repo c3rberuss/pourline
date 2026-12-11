@@ -115,6 +115,9 @@ class ScaleSessionManagerDripperTest {
     manager.prepSkip()
     hold(100.0, 2_500)
     hold(115.0, 2_500)
+    assertEquals(PrepStep.READY, ui.prep!!.step)
+    assertFalse(manager.isArmed)
+    manager.prepReady()
     assertEquals(PrepStep.POUR, ui.prep!!.step)
     assertTrue(manager.isArmed)
   }
@@ -125,7 +128,7 @@ class ScaleSessionManagerDripperTest {
       selectRecipe(method)
       manager.startSession(plan)
       assertTrue(method.name, ui.prep!!.dripperFlow)
-      assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.POUR), ui.prep!!.steps)
+      assertEquals(listOf(PrepStep.TARE, PrepStep.DRIPPER, PrepStep.DOSE, PrepStep.READY, PrepStep.POUR), ui.prep!!.steps)
       manager.endSession()
     }
   }
@@ -150,6 +153,54 @@ class ScaleSessionManagerDripperTest {
     assertEquals(100.0, ui.prep!!.dripperG!!, 0.0)
     assertEquals(15.0, ui.dose!!, 1e-9)
     assertTrue(ui.brew.phase is BrewPhase.Armed)
+  }
+
+  @Test
+  fun `with the dripper WDT pressure before ready does not start the brew`() {
+    selectRecipe(BrewMethod.V60)
+    manager.startSession(plan)
+    manager.prepSkip()
+    hold(100.0, 2_500)
+    hold(115.0, 2_500)
+    assertEquals(PrepStep.READY, ui.prep!!.step)
+    // La aguja presiona el café: el peso sube a ritmo de vertido y vuelve.
+    repeat(10) { weight(115.0 + it * 2.0 + 2.0, 20.0) }
+    repeat(10) { weight(115.0) }
+    assertTrue(ui.brew.phase is BrewPhase.Armed)
+    assertFalse(manager.isArmed)
+    assertEquals(15.0, ui.dose!!, 1e-9)
+  }
+
+  @Test
+  fun `restart in Active with the dripper goes back to ready keeping the dose and the dripper`() {
+    armedWithDripper()
+    // Un arranque en falso: la presión del WDT tras "Listo para verter".
+    repeat(10) { weight(115.0 + it * 2.0 + 2.0, 20.0) }
+    assertTrue(ui.brew.phase is BrewPhase.Active)
+
+    manager.restartPrep()
+
+    assertTrue(ui.brew.phase is BrewPhase.Armed)
+    assertEquals(PrepStep.READY, ui.prep!!.step)
+    assertFalse(manager.isArmed)
+    assertEquals(15.0, ui.dose!!, 1e-9)
+    assertEquals(100.0, ui.prep!!.dripperG!!, 0.0)
+    scheduler.runCurrent()
+    assertTrue(saver.calls.isEmpty())
+
+    hold(115.0, 1_000)
+    manager.prepReady()
+    assertTrue(manager.isArmed)
+    var water = 0.0
+    repeat(500) {
+      water += 0.5
+      weight(115.0 + water, 5.0)
+    }
+    repeat(30) { weight(365.0) }
+    repeat(25) { weight(220.0) }
+    val finished = ui.brew.phase as BrewPhase.Finished
+    assertEquals(FinishReason.DRIPPER_LIFTED, finished.summary.reason)
+    assertEquals(220.0, finished.summary.beverageG!!, 0.0)
   }
 
   @Test
@@ -233,7 +284,8 @@ class ScaleSessionManagerDripperTest {
     manager.startSession(plan)
     manager.prepSkip()
     hold(100.0, 2_500)
-    hold(108.0, 2_500) // una pausa con 8 g: captura temprana y sesión armada
+    hold(108.0, 2_500) // una pausa con 8 g: captura temprana
+    manager.prepReady()
     assertEquals(PrepStep.POUR, ui.prep!!.step)
     assertEquals(8.0, ui.dose!!, 1e-9)
     hold(115.0, 2_500)
@@ -258,6 +310,7 @@ class ScaleSessionManagerDripperTest {
     connection.messages.tryEmit(ScaleMessage.Tared(success = true))
     assertEquals(105.0, ui.prep!!.tareOffsetG!!, 0.0)
     hold(10.0, 2_500)
+    manager.prepReady()
     assertEquals(PrepStep.POUR, ui.prep!!.step)
     assertEquals(15.0, ui.dose!!, 1e-9)
     // Pour 250 g, wait and lift: the reading falls from 250 + 10 to 5 and the beverage is 5 + 105 + ... via the offset.

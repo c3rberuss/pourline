@@ -442,12 +442,24 @@ class ScaleSessionManagerSessionTest {
   }
 
   @Test
-  fun `restart in Active does nothing`() {
-    armed()
+  fun `restart in Active discards the brew without saving and waits for water again with the same dose`() {
+    manager.startSession(plan)
+    connection.messages.tryEmit(ScaleMessage.Tared(success = true))
+    repeat(25) { weight(15.0) }
+    connection.messages.tryEmit(ScaleMessage.Tared(success = true))
     pour()
-    manager.restartPrep()
     assertTrue(ui.brew.phase is BrewPhase.Active)
+
+    manager.restartPrep()
+
+    assertTrue(ui.brew.phase is BrewPhase.Armed)
+    assertEquals(PrepStep.POUR, ui.prep!!.step)
+    assertTrue(manager.isArmed)
+    assertEquals(15.0, ui.dose!!, 1e-9)
+    scheduler.runCurrent()
     assertTrue(saver.calls.isEmpty())
+    pour()
+    assertTrue(ui.brew.phase is BrewPhase.Active)
   }
 
   @Test

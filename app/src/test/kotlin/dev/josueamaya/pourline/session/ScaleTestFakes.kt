@@ -301,9 +301,10 @@ fun ScaleSessionManager.beginArmedSession(plan: BrewPlan = BrewPlan(doseG = 15.0
  * Gotero y Dosis (con gotero). Con el gotero saltado la sesión se comporta como la clásica (SPEC-014).
  */
 fun ScaleSessionManager.skipPrepSteps() {
-  repeat(4) {
+  repeat(5) {
     when (ui.value.prep?.step) {
       PrepStep.DOSE -> prepSkipDose()
+      PrepStep.READY -> prepReady()
       PrepStep.POUR, null -> return
       else -> prepSkip()
     }

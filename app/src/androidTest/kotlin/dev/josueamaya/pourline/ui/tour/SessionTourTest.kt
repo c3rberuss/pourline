@@ -76,11 +76,12 @@ class SessionTourTest {
     rule.waitForTour("2/6")
 
     // Llevar la preparación hasta el vertido desde el gestor, con el recorrido abierto.
-    // La V60 sembrada lleva el paso del gotero (SPEC-014): tara, gotero, dosis y verter, sin segunda tara.
+    // La V60 sembrada lleva el paso del gotero (SPEC-014): tara, gotero, dosis, listo y verter, sin segunda tara.
     rule.runOnUiThread {
       manager.prepSkip()
       manager.prepSkip()
       manager.prepSkipDose()
+      manager.prepReady()
       manager.prepStartTimer()
     }
     rule.waitUntil(10_000) { manager.ui.value.brew.phase is BrewPhase.Active }

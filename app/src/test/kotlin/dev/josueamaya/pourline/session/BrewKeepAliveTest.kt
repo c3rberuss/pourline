@@ -77,6 +77,9 @@ class BrewKeepAliveTest {
     assertEquals(2, open().toBrewNotice().prepStepNumber)
     assertEquals(3, open(prep = PrepState(step = PrepStep.DOSE, dripperFlow = true)).toBrewNotice().prepStepNumber)
     assertEquals(2, open(prep = PrepState(step = PrepStep.DRIPPER, dripperFlow = true)).toBrewNotice().prepStepNumber)
+    assertEquals(4, open().toBrewNotice().prepStepCount)
+    assertEquals(5, open(prep = PrepState(step = PrepStep.READY, dripperFlow = true)).toBrewNotice().prepStepCount)
+    assertEquals(4, open(prep = PrepState(step = PrepStep.READY, dripperFlow = true)).toBrewNotice().prepStepNumber)
     assertNull(open(BrewPhase.Active(pouring = true), t0 = 0).toBrewNotice().prepStepNumber)
   }
 

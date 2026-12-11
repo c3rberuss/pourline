@@ -800,13 +800,14 @@
     <string name="scaleless_water_goal">Water goal: %1$s g</string>
     <string name="scaleless_done_hint">All steps done. Tap Finish when it stops dripping</string>
     <string name="scaleless_dial_description">Time %1$s. %2$s</string>
-    <string name="prep_stepper">Step %1$d of 4</string>
-    <string name="prep_step_label">Step %1$d of 4 · %2$s</string>
+    <string name="prep_stepper">Step %1$d of %2$d</string>
+    <string name="prep_step_label">Step %1$d of %3$d · %2$s</string>
     <string name="prep_step_tare">Tare</string>
     <string name="prep_step_dripper">Dripper</string>
     <string name="prep_step_dose">Dose</string>
     <string name="prep_step_tare_pour">Tare to pour</string>
     <string name="prep_step_pour">Pour</string>
+    <string name="prep_step_ready">Level</string>
     <string name="prep_instruction_tare">Place the filter and the carafe, then tare</string>
     <string name="prep_instruction_tare_jug">Place the carafe and tare</string>
     <string name="prep_instruction_dripper">Place the dripper with the rinsed filter</string>
@@ -814,11 +815,13 @@
     <string name="prep_instruction_dose_target">Add the ground coffee (%1$s)</string>
     <string name="prep_instruction_tare_pour">Tare again and start pouring</string>
     <string name="prep_instruction_pour">Start pouring</string>
+    <string name="prep_instruction_ready">Level the coffee if you like (WDT) and tap Ready to pour</string>
     <string name="prep_tare">Tare</string>
     <string name="prep_skip">Skip</string>
     <string name="prep_capture">Capture now</string>
     <string name="prep_skip_dose">Skip (no dose)</string>
     <string name="prep_start_timer">Start timer</string>
+    <string name="prep_ready">Ready to pour</string>
     <string name="countdown_title">Get ready to pour</string>
     <string name="countdown_hint">The timer starts when it reaches zero</string>
     <string name="countdown_description">Starting in %1$d</string>
@@ -856,6 +859,10 @@
     <string name="exit_save">Finish and save</string>
     <string name="exit_discard">Discard</string>
     <string name="exit_continue">Keep brewing</string>
+    <string name="restart_title">Restart the brew?</string>
+    <string name="restart_text">The time and what you poured are discarded without saving. The dose is kept and the session waits for water again.</string>
+    <string name="restart_confirm">Restart</string>
+    <string name="restart_cancel">Keep brewing</string>
 
     <!-- Molinos (SPEC-006): unidades de ajuste -->
     <plurals name="grind_unit_clicks">
@@ -1194,7 +1201,7 @@
 
     <!-- session_prep -->
     <string name="tour_session_prep_stepper_title">Before you pour</string>
-    <string name="tour_session_prep_stepper_body">Four steps before you pour. Each one moves on by itself when you tare or when it detects the weight.</string>
+    <string name="tour_session_prep_stepper_body">Four or five steps before you pour. Each one moves on by itself when you tare or when it detects the weight.</string>
     <string name="tour_session_prep_weight_title">Live weight</string>
     <string name="tour_session_prep_weight_body">What the scale reads right now.</string>
     <string name="tour_session_prep_actions_title">Tare or skip</string>

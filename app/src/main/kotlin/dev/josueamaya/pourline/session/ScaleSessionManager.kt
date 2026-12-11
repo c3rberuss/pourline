@@ -924,8 +924,9 @@ class ScaleSessionManager(
   }
 
   /**
-   * "Reiniciar" (D43): antes de `Active`, vuelve al paso 1 y olvida la dosis; en `Active` no hace nada; en `Finished`,
-   * empieza otra sesión con la misma receta y el mismo café.
+   * "Reiniciar" (D43): antes de `Active`, vuelve al paso 1 y olvida la dosis; en `Active`, descarta lo preparado y vuelve
+   * a esperar el agua con la misma dosis ([rearmBrew]); en `Finished`, empieza otra sesión con la misma receta y el mismo
+   * café.
    */
   fun restartPrep() {
     val plan = sessionPlan ?: return
@@ -947,11 +948,30 @@ class ScaleSessionManager(
       return
     }
     when (session.state.phase) {
-      is BrewPhase.Active -> return
+      is BrewPhase.Active -> {
+        rearmBrew()
+        return
+      }
       is BrewPhase.Finished -> endSession()
       BrewPhase.Armed -> clearDose()
     }
     startSession(plan)
+  }
+
+  /**
+   * "Reiniciar" en `Active` (por ejemplo, la presión del WDT arrancó la preparación): la `BrewSession` vuelve a armada y
+   * limpia sin guardar, como [discardSession], pero la sesión sigue abierta con la misma dosis, el gotero y el objetivo.
+   * Con gotero vuelve a "Listo para verter"; sin gotero queda armada esperando el agua.
+   */
+  private fun rearmBrew() {
+    val flow = prep ?: return
+    stopCountdown()
+    val effects = session.discard(clock())
+    armed = false
+    forgetFrozen()
+    stopSimulatedPour()
+    applyPrep(flow.rearm())
+    handle(effects)
   }
 
   /**
@@ -1128,6 +1148,9 @@ class ScaleSessionManager(
 
   /** "Saltar (sin dosis)". */
   fun prepSkipDose() = applyPrep(prep?.skipDose().orEmpty())
+
+  /** "Listo para verter" (con gotero): el café ya está nivelado; la sesión se arma y el agua la empieza. */
+  fun prepReady() = applyPrep(prep?.ready().orEmpty())
 
   /** "Empezar timer": tras la cuenta regresiva, la sesión pasa a `Active` sin esperar al agua. */
   fun prepStartTimer() {

@@ -492,8 +492,12 @@ class SessionScreenTest {
     driver.waitFor("grind_card_ruler")
 
     driver.addWeight(15.0)
-    driver.waitStep(PrepStep.POUR)
+    // La receta es de V60: con la dosis, "Listo para verter" (paso 4) y luego verter (paso 5).
+    driver.waitStep(PrepStep.READY)
     assertTrue(!driver.exists("grind_card")) // paso 4
+    driver.node("prep_ready").performClick()
+    driver.waitStep(PrepStep.POUR)
+    assertTrue(!driver.exists("grind_card")) // paso 5
     driver.pourFollowingTarget()
     assertTrue(!driver.exists("grind_card")) // vertido
   }
