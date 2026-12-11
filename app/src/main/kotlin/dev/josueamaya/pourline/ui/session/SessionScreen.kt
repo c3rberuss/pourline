@@ -29,7 +29,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -93,6 +91,7 @@ import dev.josueamaya.pourline.ui.components.AntCardSize
 import dev.josueamaya.pourline.ui.components.AntChoiceModal
 import dev.josueamaya.pourline.ui.components.AntIconButton
 import dev.josueamaya.pourline.ui.components.AntIcons
+import dev.josueamaya.pourline.ui.components.KeepScreenOn
 import dev.josueamaya.pourline.ui.components.AntMessageHost
 import dev.josueamaya.pourline.ui.components.AntModalChoice
 import dev.josueamaya.pourline.ui.components.AntPageIndicator
@@ -897,12 +896,3 @@ private fun NextStepCountdown(label: String, seconds: Int, colors: AntColorRole)
 
 /** El alto de "Siguiente …", con y sin cuenta atrás: lo que necesita la tarjeta con el número grande. */
 private val NEXT_STEP_MIN_HEIGHT = 40.dp
-
-@Composable
-private fun KeepScreenOn() {
-  val view = LocalView.current
-  DisposableEffect(view) {
-    view.keepScreenOn = true
-    onDispose { view.keepScreenOn = false }
-  }
-}

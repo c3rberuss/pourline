@@ -31,6 +31,7 @@ import dev.josueamaya.pourline.ui.components.AntStatus
 import dev.josueamaya.pourline.ui.components.AntText
 import dev.josueamaya.pourline.ui.components.AntTextType
 import dev.josueamaya.pourline.ui.components.AntTopBar
+import dev.josueamaya.pourline.ui.components.KeepScreenOn
 import dev.josueamaya.pourline.ui.theme.AntSize
 import dev.josueamaya.pourline.ui.theme.AntTheme
 import java.util.Locale
@@ -43,6 +44,8 @@ import kotlin.math.abs
 @Composable
 fun WeighBeansScreen(viewModel: WeighBeansViewModel, onBack: () -> Unit, onDone: () -> Unit) {
   val ui by viewModel.ui.collectAsStateWithLifecycle()
+  // Se pesa con las manos ocupadas: la pantalla no se apaga mientras se añaden los granos.
+  KeepScreenOn()
   Scaffold(
     containerColor = AntTheme.colors.bgLayout,
     topBar = {
